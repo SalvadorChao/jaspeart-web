@@ -1,14 +1,41 @@
-# DW to Ecommerce Catalog Sync (V0)
+# Sincronización de catálogo Analytics → Ecommerce
 
-## Scope
+El flujo es ERP → Landing → Staging → DW Analytics → vista contractual → sincronizador Python → PostgreSQL Ecommerce → Prisma / Next.js. La ejecución usa las dos conexiones PostgreSQL del sincronizador. El frontend consulta Ecommerce.
 
-This document defines how JaspeArt Ecommerce must obtain current catalog state from the DW before implementing monthly sync logic.
+## Contrato vigente
 
-Target flow:
+`dw.v_ecommerce_producto_v1` aporta una fila por `prod_cod` comercialmente aprobado en cualquiera de las Waves. En una transacción `REPEATABLE READ, READ ONLY`, el sincronizador lee las doce columnas explícitas, valida sus tipos y contrasta las claves con la unión de aprobados de `dw.ecommerce_wave_producto`. La tabla de membresía se usa solo para comprobar el conjunto. Una misma referencia aprobada en varias Waves se incorpora una vez. Una diferencia de conjuntos invalida el lote aunque coincidan los totales.
 
-DW -> dw_catalog_sync -> jaspeart_ecommerce
+| Origen | Destino |
+|---|---|
+| `prod_cod` | `Product.erpCode`, texto opaco y clave de UPSERT |
+| `descripcion` | `Product.erpName` |
+| `marca_nombre` | `Brand.sourceBrandId` y `Brand.name`, por nombre exacto |
+| `familia_cod`, `familia_nombre` | `Family.sourceFamilyId`, `Family.name`, relación independiente en Product |
+| `subfamilia_cod`, `subfamilia_nombre` | `Subfamily.sourceSubfamilyId`, `Subfamily.name`, relación independiente en Product |
+| `tamano_cod`, `formato` | `Product.sizeCode`, `Product.format` como par |
+| `precio_web` | `Product.price`, decimal exacto, escala máxima de cuatro |
+| `catalog_status`, `quality_reason` | `Product.catalogStatus`, `Product.qualityReason` |
 
-## Sources reviewed
+La transformación detecta claves inválidas o duplicadas, colisiones de marca, nombres incompatibles para un mismo código y precios o estados incoherentes. Los valores ausentes conservan los atributos válidos del destino. Los pares tamaño y formato incompletos generan un diagnóstico y conservan el par previo. Para una clasificación con código y sin nombre se intenta reutilizar el maestro existente. Si falta la descripción obligatoria de un alta, se cancela el lote.
+
+`READY` exige precio positivo, finito y motivo `READY`. Conserva `isPublished`. `BLOCKED` exige motivo de bloqueo, invalida el precio y despublica en la misma operación. Volver a `READY` restaura el precio y deja la decisión editorial en Ecommerce. Las referencias ausentes del contrato se reportan y conservan sus datos y estado editorial. Los campos de enriquecimiento, stock, IVA e imágenes pertenecen a sus respectivos flujos.
+
+## Ejecución y transacciones
+
+La CLI previsualiza por defecto con una sesión Ecommerce de solo lectura. `--limit` reduce el resumen de destino después de validar el origen completo. `--apply` escribe el conjunto completo en una transacción. Un bloqueo consultivo serializa los escritores antes del snapshot del DW. El plan de cambios de destino se protege de ediciones concurrentes hasta el commit.
+
+El UPSERT mantiene el UUID y escribe solo cambios efectivos. `priceSyncedAt` registra la primera evaluación o un cambio de precio o estado. `importedFromDwAt` registra el alta o el último cambio efectivo del sync. Una repetición idéntica conserva ambos timestamps. El resumen incluye operaciones por entidad y estado, recuento por Wave, diagnósticos y una huella SHA-256 de los atributos y de la membresía aprobada.
+
+El control exclusivo de Wave 1, con 776 referencias del snapshot revisado, se aplica mediante parámetros de lanzamiento. El pipeline recurrente incorpora aprobados de futuras Waves mediante el mismo contrato. La limpieza excepcional DEV es un procedimiento separado.
+
+[Modelo Fase 1](ecommerce-core-v1.md) · [CLI y pruebas](../../integrations/dw_catalog_sync/README.md) · [Procedimiento controlado de primera carga](wave1-dev-load.md)
+
+## Evidencias históricas de V0
+
+Las siguientes evidencias documentan el perfil anterior de Analytics y el origen de la integración de prueba.
+
+### Sources reviewed
 
 - jaspeart-web:
   - README.md
@@ -30,7 +57,7 @@ DW -> dw_catalog_sync -> jaspeart_ecommerce
   - docs/adr/ADR-004-Resolucion provisional de familia y marca.md
   - docs/bi/BI-V1-catalogo-funcional.md
 
-## How Ecommerce gets current DW state
+### How Ecommerce gets current DW state
 
 | Entity | Business key | DW technical PK | How to identify current version | Source |
 |---|---|---|---|---|
@@ -39,9 +66,9 @@ DW -> dw_catalog_sync -> jaspeart_ecommerce
 | Family | dw.d_familia.fam_cod | dw.d_familia.familia_id | Single current row per fam_cod (unique). fam_desc is overwritten by upsert from latest stg.familia_clean by (_extract_month desc, _loaded_at desc). | sql/dw/dimensions/d_familia_insert.sql, sql/dw/dimensions/dimensions_create.sql |
 | Subfamily | Not established in dw schema | Not established in dw schema | No dw.d_subfamilia table found. landing.subfamilia_raw exists but is not promoted to stg clean or dw dimension in V1, and has no explicit family linkage column. | sql/staging/create_tables_staging_clean.sql, DB schema inspection, ADR-003, BI-V1 docs |
 
-## Findings by certainty
+### Findings by certainty
 
-### HECHO
+#### HECHO
 
 - dw.d_producto has PK producto_id and unique prod_cod.
 - dw.d_familia has PK familia_id and unique fam_cod.
@@ -65,21 +92,21 @@ DW -> dw_catalog_sync -> jaspeart_ecommerce
   - _row_hash
 - landing.subfamilia_raw has no explicit family reference column.
 
-### INFERENCIA
+#### INFERENCIA
 
 - Product current family/brand can lag the latest loaded fact month if dimensions are loaded before facts in monthly pipeline.
   - run_pipeline loads Dimensions stage before Facts stage.
   - observed mismatch exists between d_producto current fields and latest f_ventas-derived classification for latest month rows.
 - For ecommerce V0, using d_producto as current-state source is still consistent with DW ownership, but this behavior must be documented as a DW pipeline characteristic.
 
-### OPEN QUESTION
+#### OPEN QUESTION
 
 - OQ-SUBFAMILY-001: What is the authoritative current-state source for subfamily in DW V1?
   - There is no dw subfamily dimension.
   - landing.subfamilia_raw is not integrated into stg/dw current model.
   - Ecommerce subfamily requires source_subfamily_id + family_id + name, but reliable family linkage for subfamily is not currently evidenced.
 
-## Read-only data profiling summary
+### Read-only data profiling summary
 
 Executed in PostgreSQL with read-only session setting:
 
@@ -112,39 +139,3 @@ Executed in PostgreSQL with read-only session setting:
   - dw.f_ventas null familia_id_historica: 317
   - dw.f_ventas null marca_id_historica: 9826
   - products whose historical classification changes over time: 2660
-
-## Sync contract implications for V0
-
-- DW sync MAY update only DW-owned ecommerce fields:
-  - brand.source_brand_id, brand.name
-  - family.source_family_id, family.name
-  - subfamily.source_subfamily_id, subfamily.family_id, subfamily.name (blocked by OQ-SUBFAMILY-001)
-  - product.erp_code, product.erp_name, product.brand_id, product.family_id, product.subfamily_id, product.imported_from_dw_at
-- DW sync MUST NOT update ecommerce/ERP-owned fields:
-  - commerce_name, slug, short_description, long_description, range_id
-  - is_published
-  - price, vat_rate, price_synced_at
-  - stock_quantity, stock_status, stock_synced_at
-  - product_range or product_image entities
-
-## Manual execution plan (monthly)
-
-Expected command shape after implementation:
-
-- Dry run sample:
-  - python -m dw_catalog_sync.main --dry-run --limit 100
-- Sample write:
-  - python -m dw_catalog_sync.main --limit 100
-- Full run:
-  - python -m dw_catalog_sync.main
-
-Required env vars:
-
-- DW_DATABASE_URL
-- ECOMMERCE_DATABASE_URL
-
-Important:
-
-- DW connection must run in read-only transaction mode.
-- No deletes for missing keys in source extraction.
-- Upserts must be idempotent and update only DW-owned columns.

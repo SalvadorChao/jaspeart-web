@@ -1,5 +1,5 @@
-"""DW to ecommerce catalog sync package."""
+"""Synchronize the approved Analytics catalog into Ecommerce."""
 
-__all__ = [
-    "main",
-]
+
+class CatalogError(ValueError):
+    """Contract or configuration failure safe to include in a diagnostic."""

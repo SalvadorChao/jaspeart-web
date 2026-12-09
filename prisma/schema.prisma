@@ -1,9 +1,4 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
+// Prisma schema for the operational ecommerce catalog.
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -22,27 +17,32 @@ enum StockStatus {
   @@map("stock_status_enum")
 }
 
+enum CatalogStatus {
+  READY
+  BLOCKED
+
+  @@map("catalog_status_enum")
+}
+
 model Brand {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sourceBrandId String?        @unique @map("source_brand_id")
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceBrandId String?   @unique @map("source_brand_id")
   name          String
-  slug          String?        @unique
-  createdAt     DateTime?      @map("created_at")
-  updatedAt     DateTime?      @map("updated_at")
-  productRanges ProductRange[]
+  slug          String?   @unique
+  createdAt     DateTime? @map("created_at")
+  updatedAt     DateTime? @map("updated_at")
   products      Product[]
 
   @@map("brand")
 }
 
 model Family {
-  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sourceFamilyId String      @unique @map("source_family_id")
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceFamilyId String    @unique @map("source_family_id")
   name           String
-  createdAt      DateTime?   @map("created_at")
-  updatedAt      DateTime?   @map("updated_at")
+  createdAt      DateTime? @map("created_at")
+  updatedAt      DateTime? @map("updated_at")
   products       Product[]
-  subfamilies    Subfamily[]
 
   @@map("family")
 }
@@ -50,30 +50,12 @@ model Family {
 model Subfamily {
   id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sourceSubfamilyId String    @unique @map("source_subfamily_id")
-  familyId          String    @map("family_id") @db.Uuid
   name              String
   createdAt         DateTime? @map("created_at")
   updatedAt         DateTime? @map("updated_at")
-  family            Family    @relation(fields: [familyId], references: [id])
   products          Product[]
 
   @@map("subfamily")
-}
-
-model ProductRange {
-  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  brandId     String?        @map("brand_id") @db.Uuid
-  name        String
-  slug        String?        @unique
-  description String?        @db.Text
-  isPublished Boolean        @default(false) @map("is_published")
-  createdAt   DateTime?      @map("created_at")
-  updatedAt   DateTime?      @map("updated_at")
-  brand       Brand?         @relation(fields: [brandId], references: [id])
-  products    Product[]
-  images      ProductImage[] @relation("ProductRangeImages")
-
-  @@map("product_range")
 }
 
 model Product {
@@ -85,11 +67,14 @@ model Product {
   brandId          String?        @map("brand_id") @db.Uuid
   familyId         String?        @map("family_id") @db.Uuid
   subfamilyId      String?        @map("subfamily_id") @db.Uuid
-  rangeId          String?        @map("range_id") @db.Uuid
   shortDescription String?        @map("short_description") @db.Text
   longDescription  String?        @map("long_description") @db.Text
+  sizeCode         String?        @map("size_code")
+  format           String?
+  catalogStatus    CatalogStatus? @map("catalog_status")
+  qualityReason    String?        @map("quality_reason")
   isPublished      Boolean        @default(false) @map("is_published")
-  price            Decimal?       @db.Decimal(12, 2)
+  price            Decimal?       @db.Decimal(18, 4)
   vatRate          Decimal?       @map("vat_rate") @db.Decimal(5, 2)
   priceSyncedAt    DateTime?      @map("price_synced_at")
   stockQuantity    Decimal?       @map("stock_quantity") @db.Decimal(14, 3)
@@ -101,25 +86,22 @@ model Product {
   brand            Brand?         @relation(fields: [brandId], references: [id])
   family           Family?        @relation(fields: [familyId], references: [id])
   subfamily        Subfamily?     @relation(fields: [subfamilyId], references: [id])
-  range            ProductRange?  @relation(fields: [rangeId], references: [id])
   images           ProductImage[] @relation("ProductImages")
 
   @@map("product")
 }
 
 model ProductImage {
-  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  productId       String?       @map("product_id") @db.Uuid
-  rangeId         String?       @map("range_id") @db.Uuid
-  storageKey      String        @map("storage_key")
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId       String?   @map("product_id") @db.Uuid
+  storageKey      String    @map("storage_key")
   source          String?
-  sourceReference String?       @map("source_reference")
-  altText         String?       @map("alt_text")
-  sortOrder       Int           @default(0) @map("sort_order")
-  isPrimary       Boolean       @default(false) @map("is_primary")
-  createdAt       DateTime?     @map("created_at")
-  product         Product?      @relation("ProductImages", fields: [productId], references: [id])
-  range           ProductRange? @relation("ProductRangeImages", fields: [rangeId], references: [id])
+  sourceReference String?   @map("source_reference")
+  altText         String?   @map("alt_text")
+  sortOrder       Int       @default(0) @map("sort_order")
+  isPrimary       Boolean   @default(false) @map("is_primary")
+  createdAt       DateTime? @map("created_at")
+  product         Product?  @relation("ProductImages", fields: [productId], references: [id])
 
   @@map("product_image")
 }

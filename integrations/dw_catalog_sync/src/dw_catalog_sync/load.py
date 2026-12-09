@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
+from collections import defaultdict
+from collections.abc import Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
 
 import psycopg
+from psycopg import sql
 from psycopg.rows import dict_row
 
-from .transform import TransformResult
+from . import CatalogError
+from .transform import ProductInput, TransformResult, brand_comparison_key
 
 
 @dataclass
@@ -16,7 +21,7 @@ class EntityMetrics:
     inserted: int = 0
     updated: int = 0
     unchanged: int = 0
-    errors: int = 0
+    unresolved: int = 0
 
 
 @dataclass
@@ -24,306 +29,228 @@ class SyncResult:
     brand: EntityMetrics
     family: EntityMetrics
     subfamily: EntityMetrics
-    product: EntityMetrics
-    diagnostics: dict[str, int]
+    product: EntityMetrics = field(default_factory=EntityMetrics)
+    product_by_status: dict[str, EntityMetrics] = field(default_factory=dict)
+    diagnostics: dict[str, int] = field(default_factory=dict)
 
 
-def compute_change(existing: dict[str, Any], incoming: dict[str, Any], columns: list[str]) -> bool:
-    return any(existing.get(col) != incoming.get(col) for col in columns)
+@dataclass
+class MasterPlan:
+    ids: dict[str, UUID]
+    changes: list[tuple[UUID, str, str]]
+    metrics: EntityMetrics
 
 
-def apply_product_dw_fields(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
-    updated = dict(existing)
-    for field in [
-        "erp_name",
-        "brand_id",
-        "family_id",
-        "subfamily_id",
-        "imported_from_dw_at",
-    ]:
-        updated[field] = incoming.get(field)
-    return updated
+PRODUCT_FIELDS = (
+    "erp_name", "brand_id", "family_id", "subfamily_id", "size_code", "format",
+    "price", "catalog_status", "quality_reason", "is_published",
+)
+PRODUCT_UPSERT = """
+    INSERT INTO public.product AS p (
+        erp_code, erp_name, brand_id, family_id, subfamily_id, size_code, format,
+        price, catalog_status, quality_reason, is_published, price_synced_at, imported_from_dw_at
+    )
+    VALUES (
+        %(erp_code)s, %(erp_name)s, %(brand_id)s, %(family_id)s, %(subfamily_id)s, %(size_code)s, %(format)s,
+        %(price)s, %(catalog_status)s, %(quality_reason)s, %(is_published)s, %(synced_at)s, %(synced_at)s
+    )
+    ON CONFLICT (erp_code) DO UPDATE SET
+        erp_name = EXCLUDED.erp_name,
+        brand_id = EXCLUDED.brand_id,
+        family_id = EXCLUDED.family_id,
+        subfamily_id = EXCLUDED.subfamily_id,
+        size_code = EXCLUDED.size_code,
+        format = EXCLUDED.format,
+        price = EXCLUDED.price,
+        catalog_status = EXCLUDED.catalog_status,
+        quality_reason = EXCLUDED.quality_reason,
+        is_published = EXCLUDED.is_published,
+        price_synced_at = CASE
+            WHEN (p.price, p.catalog_status) IS DISTINCT FROM (EXCLUDED.price, EXCLUDED.catalog_status)
+                THEN EXCLUDED.price_synced_at
+            ELSE p.price_synced_at
+        END,
+        imported_from_dw_at = EXCLUDED.imported_from_dw_at
+    WHERE (p.erp_name, p.brand_id, p.family_id, p.subfamily_id, p.size_code, p.format,
+           p.price, p.catalog_status, p.quality_reason, p.is_published)
+          IS DISTINCT FROM
+          (EXCLUDED.erp_name, EXCLUDED.brand_id, EXCLUDED.family_id, EXCLUDED.subfamily_id,
+           EXCLUDED.size_code, EXCLUDED.format, EXCLUDED.price, EXCLUDED.catalog_status,
+           EXCLUDED.quality_reason, EXCLUDED.is_published)
+"""
 
 
-def _sync_brand(cur: psycopg.Cursor, brands: list[dict], dry_run: bool) -> tuple[EntityMetrics, dict[str, str]]:
-    metrics = EntityMetrics(read=len(brands))
-    cur.execute("SELECT id, source_brand_id, name FROM brand WHERE source_brand_id IS NOT NULL")
-    existing = {row["source_brand_id"]: row for row in cur.fetchall()}
-
-    id_map: dict[str, str] = {}
-    for row in brands:
-        key = row["source_brand_id"]
-        found = existing.get(key)
-
-        if not found:
-            metrics.inserted += 1
-            if not dry_run:
-                cur.execute(
-                    """
-                    INSERT INTO brand (source_brand_id, name)
-                    VALUES (%s, %s)
-                    RETURNING id
-                    """,
-                    (key, row["name"]),
-                )
-                id_map[key] = cur.fetchone()["id"]
-            else:
-                id_map[key] = f"dryrun-brand-{key}"
-            continue
-
-        id_map[key] = found["id"]
-        if compute_change(found, row, ["name"]):
-            metrics.updated += 1
-            if not dry_run:
-                cur.execute("UPDATE brand SET name = %s WHERE id = %s", (row["name"], found["id"]))
-        else:
-            metrics.unchanged += 1
-
-    return metrics, id_map
+def compute_change(existing: dict, incoming: dict, columns: Sequence[str]) -> bool:
+    return any(existing.get(column) != incoming.get(column) for column in columns)
 
 
-def _sync_family(cur: psycopg.Cursor, families: list[dict], dry_run: bool) -> tuple[EntityMetrics, dict[str, str]]:
-    metrics = EntityMetrics(read=len(families))
-    cur.execute("SELECT id, source_family_id, name FROM family WHERE source_family_id IS NOT NULL")
-    existing = {row["source_family_id"]: row for row in cur.fetchall()}
-
-    id_map: dict[str, str] = {}
-    for row in families:
-        key = row["source_family_id"]
-        found = existing.get(key)
-
-        if not found:
-            metrics.inserted += 1
-            if not dry_run:
-                cur.execute(
-                    """
-                    INSERT INTO family (source_family_id, name)
-                    VALUES (%s, %s)
-                    RETURNING id
-                    """,
-                    (key, row["name"]),
-                )
-                id_map[key] = cur.fetchone()["id"]
-            else:
-                id_map[key] = f"dryrun-family-{key}"
-            continue
-
-        id_map[key] = found["id"]
-        if compute_change(found, row, ["name"]):
-            metrics.updated += 1
-            if not dry_run:
-                cur.execute("UPDATE family SET name = %s WHERE id = %s", (row["name"], found["id"]))
-        else:
-            metrics.unchanged += 1
-
-    return metrics, id_map
+def _check_brand_ambiguity(incoming: dict[str, str], rows: list[dict], existing: dict[str, dict]) -> None:
+    matching_ids: dict[str, set[UUID]] = defaultdict(set)
+    for row in rows:
+        for value in (row["key"], row["name"]):
+            if value:
+                matching_ids[brand_comparison_key(value)].add(row["id"])
+    for key in incoming:
+        exact = existing.get(key)
+        expected_ids = {exact["id"]} if exact else set()
+        if matching_ids[brand_comparison_key(key)] - expected_ids:
+            raise CatalogError(f"Ambiguous destination brand for source name {key!r}")
 
 
-def _sync_subfamily(cur: psycopg.Cursor, subfamilies: list[dict], family_ids: dict[str, str], dry_run: bool) -> tuple[EntityMetrics, dict[str, str], int]:
-    metrics = EntityMetrics(read=len(subfamilies))
-    unresolved_family = 0
-    id_map: dict[str, str] = {}
-
-    if not subfamilies:
-        return metrics, id_map, unresolved_family
-
-    cur.execute("SELECT id, source_subfamily_id, family_id, name FROM subfamily WHERE source_subfamily_id IS NOT NULL")
-    existing = {row["source_subfamily_id"]: row for row in cur.fetchall()}
-
-    for row in subfamilies:
-        key = row["source_subfamily_id"]
-        family_id = family_ids.get(row["source_family_id"])
-        if not family_id:
-            unresolved_family += 1
-            metrics.errors += 1
-            continue
-
-        incoming = {
-            "source_subfamily_id": key,
-            "family_id": family_id,
-            "name": row["name"],
-        }
-        found = existing.get(key)
-
-        if not found:
-            metrics.inserted += 1
-            if not dry_run:
-                cur.execute(
-                    """
-                    INSERT INTO subfamily (source_subfamily_id, family_id, name)
-                    VALUES (%s, %s, %s)
-                    RETURNING id
-                    """,
-                    (key, family_id, row["name"]),
-                )
-                id_map[key] = cur.fetchone()["id"]
-            else:
-                id_map[key] = f"dryrun-subfamily-{key}"
-            continue
-
-        id_map[key] = found["id"]
-        if compute_change(found, incoming, ["family_id", "name"]):
-            metrics.updated += 1
-            if not dry_run:
-                cur.execute(
-                    "UPDATE subfamily SET family_id = %s, name = %s WHERE id = %s",
-                    (family_id, row["name"], found["id"]),
-                )
-        else:
-            metrics.unchanged += 1
-
-    return metrics, id_map, unresolved_family
-
-
-def _sync_product(
-    cur: psycopg.Cursor,
-    products: list[dict],
-    brand_ids: dict[str, str],
-    family_ids: dict[str, str],
-    subfamily_ids: dict[str, str],
-    dry_run: bool,
-) -> tuple[EntityMetrics, dict[str, int]]:
-    metrics = EntityMetrics(read=len(products))
-
-    unresolved_brand = 0
-    unresolved_family = 0
-    unresolved_subfamily = 0
-
-    keys = [p["erp_code"] for p in products]
-    if not keys:
-        return metrics, {
-            "unresolved_brand_relations": 0,
-            "unresolved_family_relations": 0,
-            "unresolved_subfamily_relations": 0,
-        }
-
+def _plan_master(cur: psycopg.Cursor, table: str, column: str, incoming: dict[str, str | None]) -> MasterPlan:
     cur.execute(
-        """
-        SELECT id, erp_code, erp_name, brand_id, family_id, subfamily_id, imported_from_dw_at
-        FROM product
-        WHERE erp_code = ANY(%s)
-        """,
-        (keys,),
+        sql.SQL("SELECT id, {} AS key, name FROM public.{}").format(sql.Identifier(column), sql.Identifier(table))
     )
-    existing = {row["erp_code"]: row for row in cur.fetchall()}
+    rows = cur.fetchall()
+    existing = {row["key"]: row for row in rows if row["key"] is not None}
+    if table == "brand":
+        _check_brand_ambiguity(incoming, rows, existing)
 
-    for row in products:
-        brand_id = brand_ids.get(row["source_brand_id"]) if row["source_brand_id"] else None
-        family_id = family_ids.get(row["source_family_id"]) if row["source_family_id"] else None
-        subfamily_id = subfamily_ids.get(row["source_subfamily_id"]) if row["source_subfamily_id"] else None
-
-        if row["source_brand_id"] and not brand_id:
-            unresolved_brand += 1
-        if row["source_family_id"] and not family_id:
-            unresolved_family += 1
-        if row["source_subfamily_id"] and not subfamily_id:
-            unresolved_subfamily += 1
-
-        incoming = {
-            "erp_name": row["erp_name"],
-            "brand_id": brand_id,
-            "family_id": family_id,
-            "subfamily_id": subfamily_id,
-            "imported_from_dw_at": row["imported_from_dw_at"],
-        }
-
-        found = existing.get(row["erp_code"])
-        if not found:
-            metrics.inserted += 1
-            if not dry_run:
-                cur.execute(
-                    """
-                    INSERT INTO product (erp_code, erp_name, brand_id, family_id, subfamily_id, imported_from_dw_at)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    """,
-                    (
-                        row["erp_code"],
-                        incoming["erp_name"],
-                        incoming["brand_id"],
-                        incoming["family_id"],
-                        incoming["subfamily_id"],
-                        incoming["imported_from_dw_at"],
-                    ),
-                )
-            continue
-
-        has_changes = compute_change(found, incoming, ["erp_name", "brand_id", "family_id", "subfamily_id"])
-        if has_changes:
-            metrics.updated += 1
-            if not dry_run:
-                cur.execute(
-                    """
-                    UPDATE product
-                    SET erp_name = %s,
-                        brand_id = %s,
-                        family_id = %s,
-                        subfamily_id = %s,
-                        imported_from_dw_at = %s
-                    WHERE id = %s
-                    """,
-                    (
-                        incoming["erp_name"],
-                        incoming["brand_id"],
-                        incoming["family_id"],
-                        incoming["subfamily_id"],
-                        incoming["imported_from_dw_at"],
-                        found["id"],
-                    ),
-                )
+    plan = MasterPlan({}, [], EntityMetrics(read=len(incoming)))
+    for key, name in sorted(incoming.items()):
+        found = existing.get(key)
+        if found is None:
+            if name is None:
+                plan.metrics.unresolved += 1
+                continue
+            plan.ids[key] = uuid4()
+            plan.changes.append((plan.ids[key], key, name))
+            plan.metrics.inserted += 1
         else:
-            metrics.unchanged += 1
-
-    return metrics, {
-        "unresolved_brand_relations": unresolved_brand,
-        "unresolved_family_relations": unresolved_family,
-        "unresolved_subfamily_relations": unresolved_subfamily,
-    }
-
-
-def load_catalog_to_ecommerce(ecommerce_database_url: str, transformed: TransformResult, dry_run: bool) -> SyncResult:
-    with psycopg.connect(ecommerce_database_url, row_factory=dict_row) as conn:
-        try:
-            with conn.cursor() as cur:
-                brand_metrics, brand_ids = _sync_brand(cur, transformed.brands, dry_run)
-                family_metrics, family_ids = _sync_family(cur, transformed.families, dry_run)
-                subfamily_metrics, subfamily_ids, unresolved_subfamily_family = _sync_subfamily(
-                    cur,
-                    transformed.subfamilies,
-                    family_ids,
-                    dry_run,
-                )
-                product_metrics, product_diag = _sync_product(
-                    cur,
-                    transformed.products,
-                    brand_ids,
-                    family_ids,
-                    subfamily_ids,
-                    dry_run,
-                )
-
-            if dry_run:
-                conn.rollback()
+            plan.ids[key] = found["id"]
+            if name is not None and name != found["name"]:
+                plan.changes.append((found["id"], key, name))
+                plan.metrics.updated += 1
             else:
-                conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+                plan.metrics.unchanged += 1
+    return plan
 
-    diagnostics = {
-        "discarded_rows": len(transformed.discarded_rows),
-        "products_without_brand": transformed.profiling.get("products_without_brand", 0),
-        "products_without_family": transformed.profiling.get("products_without_family", 0),
-        "products_without_subfamily": transformed.profiling.get("products_without_subfamily", 0),
-        "unresolved_subfamily_family_relations": unresolved_subfamily_family,
-        "unresolved_brand_relations": product_diag["unresolved_brand_relations"],
-        "unresolved_family_relations": product_diag["unresolved_family_relations"],
-        "unresolved_subfamily_relations": product_diag["unresolved_subfamily_relations"],
-    }
 
-    return SyncResult(
-        brand=brand_metrics,
-        family=family_metrics,
-        subfamily=subfamily_metrics,
-        product=product_metrics,
-        diagnostics=diagnostics,
+def _write_masters(cur: psycopg.Cursor, table: str, key: str, plan: MasterPlan) -> None:
+    statement = sql.SQL("""
+        INSERT INTO public.{} AS master (id, {}, name) VALUES (%s, %s, %s)
+        ON CONFLICT ({}) DO UPDATE SET name = EXCLUDED.name
+        WHERE master.name IS DISTINCT FROM EXCLUDED.name
+    """).format(sql.Identifier(table), sql.Identifier(key), sql.Identifier(key))
+    cur.executemany(statement, plan.changes)
+
+
+def _plan_products(
+    cur: psycopg.Cursor,
+    products: list[ProductInput],
+    plans: dict[str, MasterPlan],
+    result: SyncResult,
+) -> list[dict]:
+    cur.execute("""
+        SELECT erp_code, erp_name, brand_id, family_id, subfamily_id, size_code, format,
+               price, catalog_status, quality_reason, is_published
+        FROM public.product
+        WHERE erp_code = ANY(%s)
+    """, ([product.erp_code for product in products],))
+    existing = {row["erp_code"]: row for row in cur.fetchall()}
+    changes = []
+    synced_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    for product in products:
+        found = existing.get(product.erp_code)
+        previous = found or {}
+        name = product.erp_name if product.erp_name is not None else previous.get("erp_name")
+        if name is None or not name.strip():
+            raise CatalogError(f"Missing required description for product {product.erp_code!r}")
+        incoming = {
+            "erp_code": product.erp_code,
+            "erp_name": name,
+            "size_code": product.size_code if product.size_code is not None else previous.get("size_code"),
+            "format": product.format if product.format is not None else previous.get("format"),
+            "price": product.price,
+            "catalog_status": product.catalog_status,
+            "quality_reason": product.quality_reason,
+            "is_published": product.catalog_status == "READY" and previous.get("is_published", False),
+            "synced_at": synced_at,
+        }
+        for relation, key in (
+            ("brand", product.brand_key), ("family", product.family_key), ("subfamily", product.subfamily_key)
+        ):
+            identifier = plans[relation].ids.get(key) if key is not None else None
+            if key is not None and identifier is None:
+                diagnostic = f"unresolved_{relation}_relationships"
+                result.diagnostics[diagnostic] = result.diagnostics.get(diagnostic, 0) + 1
+            incoming[f"{relation}_id"] = identifier if identifier is not None else previous.get(f"{relation}_id")
+
+        status_metrics = result.product_by_status.setdefault(product.catalog_status, EntityMetrics())
+        result.product.read += 1
+        status_metrics.read += 1
+        if found is None:
+            result.product.inserted += 1
+            status_metrics.inserted += 1
+            changes.append(incoming)
+        elif compute_change(previous, incoming, PRODUCT_FIELDS):
+            result.product.updated += 1
+            status_metrics.updated += 1
+            changes.append(incoming)
+        else:
+            result.product.unchanged += 1
+            status_metrics.unchanged += 1
+    return changes
+
+
+def lock_catalog_writer(cur: psycopg.Cursor) -> None:
+    cur.execute("SELECT pg_try_advisory_xact_lock(hashtextextended('jaspeart dw catalog sync', 0)) AS locked")
+    if not cur.fetchone()["locked"]:
+        raise CatalogError("Another catalog writer is already running")
+
+
+@contextmanager
+def ecommerce_transaction(ecommerce_url: str, *, dry_run: bool):
+    with psycopg.connect(ecommerce_url, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            if dry_run:
+                cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            cur.execute("SELECT to_regclass('dw.v_ecommerce_producto_v1') AS dw_contract")
+            if cur.fetchone()["dw_contract"] is not None:
+                raise CatalogError("Ecommerce connection points to the Analytics database")
+            if not dry_run:
+                lock_catalog_writer(cur)
+        yield conn
+
+
+def load_catalog_to_ecommerce(
+    conn: psycopg.Connection,
+    transformed: TransformResult,
+    *,
+    dry_run: bool,
+    limit: int | None = None,
+) -> SyncResult:
+    if limit is not None and (not dry_run or limit < 1):
+        raise CatalogError("A positive limit is only supported in dry-run mode")
+    products = transformed.products if limit is None else transformed.products[:limit]
+    dimensions = (
+        ("brand", "source_brand_id", {p.brand_key for p in products}, transformed.brands),
+        ("family", "source_family_id", {p.family_key for p in products}, transformed.families),
+        ("subfamily", "source_subfamily_id", {p.subfamily_key for p in products}, transformed.subfamilies),
     )
+
+    with conn.cursor() as cur:
+        if not dry_run:
+            # The destination plan stays valid until commit, including editorial publication state.
+            cur.execute("LOCK TABLE public.brand, public.family, public.subfamily, public.product IN SHARE ROW EXCLUSIVE MODE")
+
+        plans = {
+            table: _plan_master(cur, table, column, {k: values[k] for k in keys if k is not None})
+            for table, column, keys, values in dimensions
+        }
+        result = SyncResult(
+            plans["brand"].metrics, plans["family"].metrics, plans["subfamily"].metrics,
+            diagnostics=dict(transformed.diagnostics),
+        )
+        cur.execute(
+            "SELECT count(*) AS total FROM public.product WHERE NOT (erp_code = ANY(%s))",
+            ([p.erp_code for p in transformed.products],),
+        )
+        result.diagnostics["destination_outside_contract"] = cur.fetchone()["total"]
+        changes = _plan_products(cur, products, plans, result)
+        if not dry_run:
+            for table, column, _, _ in dimensions:
+                _write_masters(cur, table, column, plans[table])
+            cur.executemany(PRODUCT_UPSERT, changes)
+    return result

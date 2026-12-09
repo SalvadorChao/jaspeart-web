@@ -172,3 +172,64 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado:** Pendiente de revisión. Sin commit ni push.
 - **Siguiente paso:** Revisar ambos archivos. Si se aprueba, indicar expresamente qué archivos incluir en el commit (solo `AGENTS.md` y `WORKLOG.md`) y autorizar commit y push.
 - **Commit resultante:** N/A (pendiente de autorización)
+
+---
+
+## WL-009 · Fase 1B · Integración del catálogo contractual
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 1B.
+- **Modo** — WRITE autorizado en el worktree de implementación y PostgreSQL aislado de pruebas.
+- **Commit base** — `d21f2a0`, comprobado contra `origin/main`. Rama `feat/wave1-catalog-sync` en `../jaspeart-web-wave1`.
+- **Objetivo** — Preparar la integración recurrente del catálogo aprobado y el procedimiento local para la primera carga.
+- **Acciones relevantes** — Añadidos el contrato ejecutable en `integrations/dw_catalog_sync/`, la migración `20261209120000_wave1_catalog_contract` y la limpieza transaccional DEV por conjunto revisado. Conservados el checksum inicial y las líneas de trabajo de las otras ramas.
+- **Decisiones aprobadas** — Identidad opaca por código, clasificaciones independientes, precio `numeric(18,4)`, gate en PostgreSQL, retirada de ProductRange y snapshot permanente con la unión de aprobados. Gamas, agrupaciones y variantes quedan en Fase 2 · PIM.
+- **Propuestas pendientes** — N/A. La primera carga queda documentada en `docs/architecture/wave1-dev-load.md`.
+- **Pruebas y evidencias** — 56 pruebas pytest correctas, incluidas transacciones y restricciones PostgreSQL. `prisma validate`, `migrate deploy`, `migrate status` y diff sin diferencias en la instancia de prueba. Copia custom de V0 restaurada con sus 96 UUID. Ensayo sintético con 92 bajas DEV, 772 altas, 4 UUID conservados, 775 READY, 1 BLOCKED y repetición sin actualizaciones.
+- **Resultados** — Preflight local READ ONLY con 776 aprobados, 4 coincidencias y 92 residuos sin datos comerciales o dependencias detectadas. Prisma autenticó mediante introspección de solo lectura con la credencial local vigente cargada en memoria.
+- **Bloqueos** — Autorización de Fase 1C pendiente para migrar, limpiar y cargar en DEV. La configuración original conserva la credencial anterior y el procedimiento documenta la inyección segura para la sesión autorizada.
+- **Estado** — Implementación y pruebas completadas. Operaciones de Fase 1C pendientes.
+- **Siguiente paso** — Revisar el worktree y ejecutar el procedimiento de Fase 1C tras autorización.
+- **Commit resultante** — N/A.
+
+---
+
+## WL-010 · Fase 1C · Carga real Wave 1 en DEV
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 1C.
+- **Modo** — WRITE autorizado para migración, limpieza y carga en `jaspeart_ecommerce` local y actualización de WORKLOG; DW en solo lectura.
+- **Commit base** — `d21f2a0e370923074e9cba579b8b4738d8635c8a`; rama `feat/wave1-catalog-sync`, worktree `../jaspeart-web-wave1`.
+- **Objetivo** — Migrar y cargar el catálogo contractual Wave 1 en DEV y verificar su reconciliación e idempotencia.
+- **Acciones relevantes** — Verificadas conexiones, estado y checksum de migración inicial; aplicada `20261209120000_wave1_catalog_contract`; previsualizados y eliminados los 92 residuos DEV por las huellas revisadas; ejecutados dry-run, carga real y segunda carga real; efectuadas comprobaciones SQL y comparación de timestamps.
+- **Decisiones aprobadas** — El propietario autorizó omitir la copia de seguridad previa exclusivamente para esta operación DEV. No se ejecutó `pg_dump` ni otro respaldo previo. Esta excepción no establece una política general.
+- **Propuestas pendientes** — N/A.
+- **Pruebas y evidencias** — Huella contractual `b48a44927586b6d47602d518e42a548cc8cbb55f182e5a2c54d42d1c89bf1840`; huella de los 92 residuos `6a4d93ff372dcc745fbe71043c720f5cd1b7a3bca47fff976ec7fd628ae36579`. Sin dependencias ni enriquecimiento protegidos detectados. `prisma migrate status` actualizado y `prisma migrate diff` sin diferencias. Dry-run: 772 altas, 4 actualizaciones, 0 errores. Reconciliación SQL: 0 discrepancias y 4 UUID conservados. Repetición real: 0 altas, 0 actualizaciones, 776 sin cambios; `price_synced_at`, `imported_from_dw_at` y `updated_at` sin cambios. Dry-run final: 776 sin cambios y 0 fuera de contrato. El DW se consultó con `default_transaction_read_only=on` y la huella contractual permaneció igual.
+- **Resultados** — 776 productos, 775 READY, 1 BLOCKED con precio NULL y sin publicación, 0 publicados, 0 residuos, 754 pares tamaño/formato informados, 22 ausentes, 776 códigos únicos y 85 con ceros iniciales. Carga inicial: 772 altas y 4 actualizaciones.
+- **Bloqueos** — N/A. La ausencia de modificaciones globales ajenas en DW fuera del snapshot contractual es NOT_VERIFIED.
+- **Estado** — Fase 1C completada; migración, limpieza y cargas confirmadas en DEV. Sin commit ni push.
+- **Siguiente paso** — Fase 1D solo cuando se solicite expresamente.
+- **Commit resultante** — N/A.
+
+
+---
+
+## WL-011 · Fase 1D · Cierre técnico y consolidación
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 1D.
+- **Modo** — WRITE autorizado para revisión, commits e integración en worktrees separados.
+- **Commit base** — Catálogo en d21f2a0 y desarrollo visual en 7f23134.
+- **Objetivo** — Cerrar la Fase 1 y combinar el catálogo contractual con el prototipo visual, carrito y checkout demo.
+- **Acciones relevantes** — Revisión breve de integridad, solo lectura en DW, secretos, atomicidad, repetición y Wave múltiple. Consolidación en feat/wave1-catalog-sync e integración desde el historial visual publicado en feat/v1-catalog-integration. El único conflicto fue WORKLOG y se resolvió conservando la bitácora visual como prefijo íntegro y añadiendo las entradas de catálogo.
+- **Decisiones aprobadas** — Preservar el trabajo local del árbol visual. Mantener el catálogo mock en frontend. El respaldo previo de la carga real se omitió por decisión del propietario, registrada en WL-010.
+- **Propuestas pendientes** — Fase 2: gamas comerciales, agrupaciones de compra, variantes, atributos especializados, enriquecimiento PIM, imágenes reales y administración comercial. La adaptación del frontend a datos reales queda para el siguiente bloque de trabajo.
+- **Pruebas y evidencias** — 56 pruebas Python correctas con PostgreSQL aislado. Prisma validate y generate, build Next.js 16.3.4 y comprobación TypeScript correctos en la integración. Migración inicial preservada byte a byte; los archivos de frontend, configuración y dependencias coinciden con el commit visual.
+- **Resultados** — Fase 1C reconciliada según WL-010: 776 productos, 775 READY, 1 BLOCKED, 0 publicados y segunda carga sin cambios. En Fase 1D no se repitió la migración ni la carga real.
+- **Bloqueos** — N/A para el cierre técnico.
+- **Estado** — Fase 1 completada. Prototipo visual y catálogo contractual disponibles juntos.
+- **Siguiente paso** — Adaptación posterior del frontend, previa autorización.
+- **Commit resultante** — d550a60 en feat/wave1-catalog-sync y el merge que contiene esta entrada en feat/v1-catalog-integration.

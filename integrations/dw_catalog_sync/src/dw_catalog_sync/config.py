@@ -3,31 +3,29 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+import psycopg
+from psycopg.conninfo import conninfo_to_dict
+
+from . import CatalogError
+
 
 @dataclass(frozen=True)
 class Settings:
     dw_database_url: str
     ecommerce_database_url: str
-    log_level: str = "INFO"
 
 
 def load_settings() -> Settings:
-    dw_url = os.getenv("DW_DATABASE_URL")
-    ecommerce_url = os.getenv("ECOMMERCE_DATABASE_URL")
+    values = {}
+    for key in ("DW_DATABASE_URL", "ECOMMERCE_DATABASE_URL"):
+        value = os.getenv(key)
+        if not value or not value.strip():
+            raise CatalogError(f"Missing environment variable: {key}")
+        try:
+            values[key] = conninfo_to_dict(value)
+        except psycopg.Error:
+            raise CatalogError(f"Invalid PostgreSQL connection configuration: {key}") from None
 
-    missing = []
-    if not dw_url:
-        missing.append("DW_DATABASE_URL")
-    if not ecommerce_url:
-        missing.append("ECOMMERCE_DATABASE_URL")
-
-    if missing:
-        missing_csv = ", ".join(missing)
-        raise ValueError(f"Missing required environment variables: {missing_csv}")
-
-    log_level = os.getenv("DW_CATALOG_SYNC_LOG_LEVEL", "INFO").upper()
-    return Settings(
-        dw_database_url=dw_url,
-        ecommerce_database_url=ecommerce_url,
-        log_level=log_level,
-    )
+    if values["DW_DATABASE_URL"] == values["ECOMMERCE_DATABASE_URL"]:
+        raise CatalogError("DW and Ecommerce must use separate databases")
+    return Settings(os.environ["DW_DATABASE_URL"], os.environ["ECOMMERCE_DATABASE_URL"])

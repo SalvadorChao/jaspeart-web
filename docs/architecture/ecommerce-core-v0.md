@@ -1,5 +1,7 @@
 # JaspeArt Ecommerce Core Catalog V0
 
+> Documento histórico del esquema inicial. El modelo operacional vigente se describe en [Ecommerce Core Fase 1](ecommerce-core-v1.md).
+
 ## 1. Objetivo
 
 Este documento explica el modelo conceptual V0 definido en [docs/architecture/ecommerce-core-v0.dbml](docs/architecture/ecommerce-core-v0.dbml).

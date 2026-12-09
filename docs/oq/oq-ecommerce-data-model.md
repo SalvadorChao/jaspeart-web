@@ -10,6 +10,8 @@ These questions are non-trivial blockers or major decisions for V1.
 
 ## OQ-DM-01 - Product identity contract with ERP
 
+**Fase 1.** `prod_cod` es la clave opaca de integración en `Product.erpCode`. La política futura de alias y estabilidad a largo plazo sigue abierta.
+
 Question:
 
 Is prod_cod the stable long-term ERP business key for ecommerce sync, including historical corrections and product lifecycle events?
@@ -29,6 +31,8 @@ Without this, robust upsert and long-term traceability are at risk.
 
 ## OQ-DM-02 - Canonical product master completeness
 
+**Fase 1.** Analytics gobierna la pertenencia con aprobaciones por Wave. El catálogo Ecommerce se sincroniza desde la vista contractual. La completitud general del maestro ERP sigue abierta.
+
 Question:
 
 Can ERP produce a canonical product master that includes all sellable references (including those seen in sales but missing from stock master)?
@@ -46,6 +50,8 @@ Missing master coverage can block publication and cause broken product identity.
 ---
 
 ## OQ-DM-03 - Family/subfamily ownership and structure
+
+**Resuelta para Fase 1.** La vista entrega código y nombre de ambas clasificaciones. Product mantiene relaciones independientes y Subfamily se identifica por su propio código.
 
 Question:
 
@@ -84,6 +90,8 @@ Without governance, taxonomy drifts and UX/search degrade quickly.
 
 ## OQ-DM-05 - Range/variant grouping key
 
+**Fase 2 · PIM.** El modelo base conserva referencias individuales. La semántica y las claves de agrupación comercial quedan pendientes de la fase PIM.
+
 Question:
 
 Do we have a reliable source key to group references into ProductRange and variants, or must V1 start mostly as standalone products?
@@ -119,6 +127,8 @@ Filter UX quality and search relevance depend on this.
 ---
 
 ## OQ-DM-07 - Price ownership and sync contract
+
+**Resuelta para Fase 1.** Se consume el precio web contractual, procedente de `art_precio2` y sujeto al gate de Analytics. El IVA y las decisiones fiscales siguen abiertos.
 
 Question:
 
@@ -157,6 +167,8 @@ Critical for availability trust and checkout reliability.
 ---
 
 ## OQ-DM-09 - Publishability rule and exclusions
+
+**Resuelta para Fase 1.** La aprobación determina pertenencia, `READY` con precio válido determina elegibilidad y Ecommerce decide `isPublished`. `BLOCKED` y estado `NULL` impiden publicación.
 
 Question:
 
