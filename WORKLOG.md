@@ -233,3 +233,43 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado** — Fase 1 completada. Prototipo visual y catálogo contractual disponibles juntos.
 - **Siguiente paso** — Adaptación posterior del frontend, previa autorización.
 - **Commit resultante** — d550a60 en feat/wave1-catalog-sync y el merge que contiene esta entrada en feat/v1-catalog-integration.
+
+---
+
+## WL-012 · Fase 2A · Catálogo de trabajo OFFICIAL / PREVIEW
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 2A.
+- **Modo** — WRITE autorizado para el sincronizador, las pruebas y Ecommerce DEV. Analytics consultado en READ ONLY.
+- **Commit base** — `31a2ed8`, rama `feat/v1-catalog-integration`, worktree `../jaspeart-web-integrated`. La integración visual y transaccional se preservó.
+- **Objetivo** — Incorporar la selección de trabajo de Wave 2 conservando la separación de aprobación, calidad y publicación.
+- **Acciones relevantes** — Migración `20261209180000_catalog_commercial_status` aplicada en `jaspeart_ecommerce`. Implementados OFFICIAL, PREVIEW, validación de la lista gobernada en la vista Analytics, guardas de destino y reconciliación OUT_OF_SCOPE. Actualizado el manejo del tamaño sin formato según ADR-008.
+- **Decisiones aprobadas** — OFFICIAL predeterminado. PREVIEW solo local DEV/test. El propietario autorizó explícitamente usar la credencial local existente en Analytics para lectura ante la ausencia de un rol dedicado. Se usaron `default_transaction_read_only=on` y `REPEATABLE READ, READ ONLY`, sin cambios de permisos.
+- **Pruebas y evidencias** — 71 pruebas correctas con PostgreSQL aislado. `prisma validate` correcto y `migrate status` actualizado. PREVIEW SHA-256 `3d9a60eca42e6b6ba1e309d464f8e1f0c893e20139480efbd305a7335caa44fe`. OFFICIAL conservó su huella de Fase 1C. Comparados los doce campos comunes, los atributos de destino, los estados y los UUID.
+- **Resultados** — Dry-run: 131 altas y 776 actualizaciones comerciales. Carga: 907 productos, 776 APPROVED, 131 PROVISIONAL, 0 OUT_OF_SCOPE, 867 READY, 40 BLOCKED, 0 publicados, 0 discrepancias y 776 UUID previos conservados. Segunda carga: 907 sin cambios, 0 altas, 0 actualizaciones y filas y timestamps idénticos.
+- **Propuestas pendientes** — Diseño del modelo comercial PIM fuera de esta fase.
+- **Bloqueos** — N/A.
+- **Estado** — Fase 2A completada en DEV. Cambios del repositorio pendientes de revisión.
+- **Siguiente paso** — Revisión del cambio y autorización posterior para versionarlo.
+- **Commit resultante** — N/A.
+
+---
+
+## WL-013 · Cierre y versionado de Fase 2A
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 2A · Cierre.
+- **Modo** — WRITE autorizado para WORKLOG, commit y push en `feat/v1-catalog-integration`.
+- **Commit base** — `31a2ed824efbf353a3b3e502b1bdc5c367663518`, worktree `../jaspeart-web-integrated`.
+- **Objetivo** — Consolidar el catálogo OFFICIAL / PREVIEW ya validado en DEV.
+- **Acciones relevantes** — Revisión del diff, selección explícita de archivos de Fase 2A y comprobación de espacios, credenciales y artefactos en el conjunto a versionar.
+- **Decisiones aprobadas** — Cierre mediante commit y push exclusivamente en `feat/v1-catalog-integration`. Se reutilizan las validaciones registradas en WL-012.
+- **Pruebas y evidencias** — `git diff --check` sobre el commit preparado. Las 71 pruebas y la reconciliación de 907 productos corresponden a la ejecución de WL-012.
+- **Resultados** — OFFICIAL/PREVIEW y la migración de estado comercial quedan consolidados con las pruebas y la documentación de Fase 2A.
+- **Propuestas pendientes** — N/A.
+- **Bloqueos** — N/A.
+- **Estado** — Fase 2A cerrada.
+- **Siguiente paso** — Fase 2B pendiente de autorización expresa.
+- **Commit resultante** — El commit que contiene esta entrada.

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 MIGRATIONS = ROOT / "prisma" / "migrations"
 BASE_SQL = (MIGRATIONS / "20260904191452_init_core_catalog_v0" / "migration.sql").read_text(encoding="utf-8")
 WAVE_SQL = (MIGRATIONS / "20261209120000_wave1_catalog_contract" / "migration.sql").read_text(encoding="utf-8")
+COMMERCIAL_SQL = (MIGRATIONS / "20261209180000_catalog_commercial_status" / "migration.sql").read_text(encoding="utf-8")
 DW_SCHEMA = """
     CREATE SCHEMA dw;
     CREATE TABLE dw.fixture (
@@ -54,13 +55,14 @@ def postgres_databases():
         ecommerce.execute("DROP SCHEMA public CASCADE")
         ecommerce.execute("CREATE SCHEMA public")
         ecommerce.execute(BASE_SQL)
-    return Settings(dw_url, ecommerce_url)
+    return Settings(dw_url, ecommerce_url, "test")
 
 
 @pytest.fixture
 def migrated_databases(postgres_databases):
     with psycopg.connect(postgres_databases.ecommerce_database_url, autocommit=True) as db:
         db.execute(WAVE_SQL)
+        db.execute(COMMERCIAL_SQL)
     return postgres_databases
 
 
@@ -146,15 +148,19 @@ def test_postgres_pipeline_preserves_identity_ownership_and_timestamps(migrated_
         assert blocked["is_published"] is False
         assert blocked["quality_reason"] == "PVP_INVALID"
         for col in (
-            "erp_name", "brand_id", "family_id", "subfamily_id", "size_code", "format", "commerce_name",
+            "erp_name", "brand_id", "family_id", "subfamily_id", "commerce_name",
             "slug", "short_description", "long_description", "vat_rate", "stock_quantity",
             "stock_status", "stock_synced_at",
         ):
             assert blocked[col] == published[col]
+        assert (blocked["size_code"], blocked["format"]) == ("0040", None)
         assert blocked["price_synced_at"] > published["price_synced_at"]
         assert db.execute("SELECT count(*) AS n FROM product_image").fetchone()["n"] == 1
-        absent = db.execute("SELECT catalog_status, is_published FROM product WHERE erp_code='A'").fetchone()
-        assert absent == {"catalog_status": "READY", "is_published": True}
+        absent = db.execute(
+            "SELECT commercial_status, catalog_status, is_published FROM product WHERE erp_code='A'"
+        ).fetchone()
+        assert absent == {"commercial_status": "OUT_OF_SCOPE", "catalog_status": "READY", "is_published": False}
+        assert update["diagnostics"]["reconciled_out_of_scope"] == 1
 
     with psycopg.connect(cfg.dw_database_url) as dw:
         dw.execute("""

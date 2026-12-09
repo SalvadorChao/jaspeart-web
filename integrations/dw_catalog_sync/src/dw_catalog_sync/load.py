@@ -12,6 +12,7 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from . import CatalogError
+from .config import PREVIEW_DATABASES
 from .transform import ProductInput, TransformResult, brand_comparison_key
 
 
@@ -31,6 +32,7 @@ class SyncResult:
     subfamily: EntityMetrics
     product: EntityMetrics = field(default_factory=EntityMetrics)
     product_by_status: dict[str, EntityMetrics] = field(default_factory=dict)
+    product_by_commercial_status: dict[str, EntityMetrics] = field(default_factory=dict)
     diagnostics: dict[str, int] = field(default_factory=dict)
 
 
@@ -43,16 +45,17 @@ class MasterPlan:
 
 PRODUCT_FIELDS = (
     "erp_name", "brand_id", "family_id", "subfamily_id", "size_code", "format",
-    "price", "catalog_status", "quality_reason", "is_published",
+    "price", "catalog_status", "quality_reason", "commercial_status", "is_published",
 )
 PRODUCT_UPSERT = """
     INSERT INTO public.product AS p (
         erp_code, erp_name, brand_id, family_id, subfamily_id, size_code, format,
-        price, catalog_status, quality_reason, is_published, price_synced_at, imported_from_dw_at
+        price, catalog_status, quality_reason, commercial_status, is_published, price_synced_at, imported_from_dw_at
     )
     VALUES (
         %(erp_code)s, %(erp_name)s, %(brand_id)s, %(family_id)s, %(subfamily_id)s, %(size_code)s, %(format)s,
-        %(price)s, %(catalog_status)s, %(quality_reason)s, %(is_published)s, %(synced_at)s, %(synced_at)s
+        %(price)s, %(catalog_status)s, %(quality_reason)s, %(commercial_status)s, %(is_published)s,
+        %(synced_at)s, %(synced_at)s
     )
     ON CONFLICT (erp_code) DO UPDATE SET
         erp_name = EXCLUDED.erp_name,
@@ -64,6 +67,7 @@ PRODUCT_UPSERT = """
         price = EXCLUDED.price,
         catalog_status = EXCLUDED.catalog_status,
         quality_reason = EXCLUDED.quality_reason,
+        commercial_status = EXCLUDED.commercial_status,
         is_published = EXCLUDED.is_published,
         price_synced_at = CASE
             WHEN (p.price, p.catalog_status) IS DISTINCT FROM (EXCLUDED.price, EXCLUDED.catalog_status)
@@ -72,11 +76,11 @@ PRODUCT_UPSERT = """
         END,
         imported_from_dw_at = EXCLUDED.imported_from_dw_at
     WHERE (p.erp_name, p.brand_id, p.family_id, p.subfamily_id, p.size_code, p.format,
-           p.price, p.catalog_status, p.quality_reason, p.is_published)
+           p.price, p.catalog_status, p.quality_reason, p.commercial_status, p.is_published)
           IS DISTINCT FROM
           (EXCLUDED.erp_name, EXCLUDED.brand_id, EXCLUDED.family_id, EXCLUDED.subfamily_id,
            EXCLUDED.size_code, EXCLUDED.format, EXCLUDED.price, EXCLUDED.catalog_status,
-           EXCLUDED.quality_reason, EXCLUDED.is_published)
+           EXCLUDED.quality_reason, EXCLUDED.commercial_status, EXCLUDED.is_published)
 """
 
 
@@ -143,7 +147,7 @@ def _plan_products(
 ) -> list[dict]:
     cur.execute("""
         SELECT erp_code, erp_name, brand_id, family_id, subfamily_id, size_code, format,
-               price, catalog_status, quality_reason, is_published
+               price, catalog_status, quality_reason, commercial_status, is_published
         FROM public.product
         WHERE erp_code = ANY(%s)
     """, ([product.erp_code for product in products],))
@@ -161,11 +165,16 @@ def _plan_products(
             "erp_code": product.erp_code,
             "erp_name": name,
             "size_code": product.size_code if product.size_code is not None else previous.get("size_code"),
-            "format": product.format if product.format is not None else previous.get("format"),
+            "format": product.format if product.size_code is not None else previous.get("format"),
             "price": product.price,
             "catalog_status": product.catalog_status,
             "quality_reason": product.quality_reason,
-            "is_published": product.catalog_status == "READY" and previous.get("is_published", False),
+            "commercial_status": product.commercial_status,
+            "is_published": (
+                product.commercial_status == "APPROVED"
+                and product.catalog_status == "READY"
+                and previous.get("is_published", False)
+            ),
             "synced_at": synced_at,
         }
         for relation, key in (
@@ -178,19 +187,17 @@ def _plan_products(
             incoming[f"{relation}_id"] = identifier if identifier is not None else previous.get(f"{relation}_id")
 
         status_metrics = result.product_by_status.setdefault(product.catalog_status, EntityMetrics())
-        result.product.read += 1
-        status_metrics.read += 1
+        commercial_metrics = result.product_by_commercial_status.setdefault(product.commercial_status, EntityMetrics())
+        operation = "unchanged"
         if found is None:
-            result.product.inserted += 1
-            status_metrics.inserted += 1
-            changes.append(incoming)
+            operation = "inserted"
         elif compute_change(previous, incoming, PRODUCT_FIELDS):
-            result.product.updated += 1
-            status_metrics.updated += 1
+            operation = "updated"
+        if operation != "unchanged":
             changes.append(incoming)
-        else:
-            result.product.unchanged += 1
-            status_metrics.unchanged += 1
+        for metrics in (result.product, status_metrics, commercial_metrics):
+            metrics.read += 1
+            setattr(metrics, operation, getattr(metrics, operation) + 1)
     return changes
 
 
@@ -200,12 +207,30 @@ def lock_catalog_writer(cur: psycopg.Cursor) -> None:
         raise CatalogError("Another catalog writer is already running")
 
 
+def _check_preview_database(cur: psycopg.Cursor, environment: str) -> None:
+    cur.execute("""
+        SELECT current_database() AS name, host(inet_server_addr()) AS server,
+               host(inet_client_addr()) AS client, inet_server_port() AS port
+    """)
+    target = cur.fetchone()
+    loopback = {"127.0.0.1", "::1"}
+    if (
+        target["name"] != PREVIEW_DATABASES.get(environment)
+        or target["server"] not in loopback
+        or target["client"] not in loopback
+        or (environment == "development") != (target["port"] == 5432)
+    ):
+        raise CatalogError("Connected database does not match the permitted local PREVIEW destination")
+
+
 @contextmanager
-def ecommerce_transaction(ecommerce_url: str, *, dry_run: bool):
+def ecommerce_transaction(ecommerce_url: str, *, dry_run: bool, preview_env: str | None = None):
     with psycopg.connect(ecommerce_url, row_factory=dict_row) as conn:
         with conn.cursor() as cur:
             if dry_run:
                 cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            if preview_env is not None:
+                _check_preview_database(cur, preview_env)
             cur.execute("SELECT to_regclass('dw.v_ecommerce_producto_v1') AS dw_contract")
             if cur.fetchone()["dw_contract"] is not None:
                 raise CatalogError("Ecommerce connection points to the Analytics database")
@@ -243,14 +268,25 @@ def load_catalog_to_ecommerce(
             plans["brand"].metrics, plans["family"].metrics, plans["subfamily"].metrics,
             diagnostics=dict(transformed.diagnostics),
         )
-        cur.execute(
-            "SELECT count(*) AS total FROM public.product WHERE NOT (erp_code = ANY(%s))",
-            ([p.erp_code for p in transformed.products],),
-        )
-        result.diagnostics["destination_outside_contract"] = cur.fetchone()["total"]
+        active_codes = [product.erp_code for product in transformed.products]
+        cur.execute("""
+            SELECT count(*) AS total,
+                   count(*) FILTER (WHERE commercial_status <> 'OUT_OF_SCOPE') AS to_reconcile
+            FROM public.product WHERE NOT (erp_code = ANY(%s))
+        """, (active_codes,))
+        absent = cur.fetchone()
+        result.diagnostics["destination_outside_contract"] = absent["total"]
+        result.diagnostics["reconciled_out_of_scope"] = absent["to_reconcile"]
         changes = _plan_products(cur, products, plans, result)
         if not dry_run:
             for table, column, _, _ in dimensions:
                 _write_masters(cur, table, column, plans[table])
             cur.executemany(PRODUCT_UPSERT, changes)
+            if absent["to_reconcile"]:
+                cur.execute("""
+                    UPDATE public.product
+                    SET commercial_status = 'OUT_OF_SCOPE', is_published = false,
+                        imported_from_dw_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+                    WHERE NOT (erp_code = ANY(%s)) AND commercial_status <> 'OUT_OF_SCOPE'
+                """, (active_codes,))
     return result

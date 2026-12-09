@@ -100,11 +100,11 @@ def test_incomplete_pairs_are_diagnosed_without_inventing_values():
     result = transform_catalog_data(ExtractionResult([incomplete], {}, ""))
     assert result.families == {"01": None}
     assert result.subfamilies == {}
-    assert result.products[0].size_code is None
+    assert result.products[0].size_code == ROW.tamano_cod
     assert result.products[0].format is None
     assert result.diagnostics["incomplete_family"] == 1
     assert result.diagnostics["incomplete_subfamily"] == 1
-    assert result.diagnostics["incomplete_size_format"] == 1
+    assert result.diagnostics["size_without_governed_format"] == 1
 
 
 def test_cli_defaults_to_dry_run_and_rejects_sample_writes():

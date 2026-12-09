@@ -20,6 +20,7 @@ class ProductInput:
     price: Decimal | None
     catalog_status: str
     quality_reason: str
+    commercial_status: str
 
 
 @dataclass(frozen=True)
@@ -97,9 +98,11 @@ def transform_catalog_data(source: ExtractionResult) -> TransformResult:
             subfamilies, row.subfamilia_cod, row.subfamilia_nombre, "subfamily", diagnostics
         )
         size, format_name = _informed(row.tamano_cod), _informed(row.formato)
-        if (size is None) != (format_name is None):
+        if size is None and format_name is not None:
             diagnostics["incomplete_size_format"] += 1
-            size, format_name = None, None
+            format_name = None
+        if size is not None and format_name is None:
+            diagnostics["size_without_governed_format"] += 1
         if size is not None and format_name is not None:
             if formats.setdefault(size, format_name) != format_name:
                 raise CatalogError(f"Conflicting formats for source size code {size!r}")
@@ -111,5 +114,6 @@ def transform_catalog_data(source: ExtractionResult) -> TransformResult:
         products.append(ProductInput(
             row.prod_cod, name, brand, family, subfamily, size, format_name,
             row.precio_web, row.catalog_status, row.quality_reason,
+            "PROVISIONAL" if row.prod_cod in source.provisional_codes else "APPROVED",
         ))
     return TransformResult(brands, families, subfamilies, products, dict(diagnostics))

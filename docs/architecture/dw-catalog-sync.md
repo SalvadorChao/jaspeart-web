@@ -4,7 +4,10 @@ El flujo es ERP → Landing → Staging → DW Analytics → vista contractual �
 
 ## Contrato vigente
 
-`dw.v_ecommerce_producto_v1` aporta una fila por `prod_cod` comercialmente aprobado en cualquiera de las Waves. En una transacción `REPEATABLE READ, READ ONLY`, el sincronizador lee las doce columnas explícitas, valida sus tipos y contrasta las claves con la unión de aprobados de `dw.ecommerce_wave_producto`. La tabla de membresía se usa solo para comprobar el conjunto. Una misma referencia aprobada en varias Waves se incorpora una vez. Una diferencia de conjuntos invalida el lote aunque coincidan los totales.
+- **OFFICIAL**, modo predeterminado, consume `dw.v_ecommerce_producto_v1`. Su conjunto es la unión de `prod_cod` distintos `APPROVED` en cualquier Wave.
+- **PREVIEW** consume `dw.v_ecommerce_producto_preview_v1` y la vista oficial dentro de la misma transacción del DW. Analytics incluye todos los aprobados y los candidatos `WAVE2 / CANDIDATE` cuyo código figura en la lista fija de la vista. Ecommerce lee esa lista en la definición desplegada y consulta la membresía únicamente para validar el conjunto. Una definición incompatible, una vista ausente o cualquier diferencia de clave o de atributos comunes invalida la ejecución.
+
+La extracción se mantiene en `REPEATABLE READ, READ ONLY`. Ambos modos validan las doce columnas y sus tipos, la unicidad, el conjunto exacto y los atributos antes de escribir. PREVIEW clasifica una referencia como aprobada por su pertenencia efectiva al catálogo oficial.
 
 | Origen | Destino |
 |---|---|
@@ -17,19 +20,28 @@ El flujo es ERP → Landing → Staging → DW Analytics → vista contractual �
 | `precio_web` | `Product.price`, decimal exacto, escala máxima de cuatro |
 | `catalog_status`, `quality_reason` | `Product.catalogStatus`, `Product.qualityReason` |
 
-La transformación detecta claves inválidas o duplicadas, colisiones de marca, nombres incompatibles para un mismo código y precios o estados incoherentes. Los valores ausentes conservan los atributos válidos del destino. Los pares tamaño y formato incompletos generan un diagnóstico y conservan el par previo. Para una clasificación con código y sin nombre se intenta reutilizar el maestro existente. Si falta la descripción obligatoria de un alta, se cancela el lote.
+La transformación detecta claves inválidas o duplicadas, colisiones de marca, nombres incompatibles para un mismo código y precios o estados incoherentes. Ante una clasificación con código y sin nombre se intenta reutilizar el maestro existente. Una descripción obligatoria ausente en un alta cancela el lote.
 
-`READY` exige precio positivo, finito y motivo `READY`. Conserva `isPublished`. `BLOCKED` exige motivo de bloqueo, invalida el precio y despublica en la misma operación. Volver a `READY` restaura el precio y deja la decisión editorial en Ecommerce. Las referencias ausentes del contrato se reportan y conservan sus datos y estado editorial. Los campos de enriquecimiento, stock, IVA e imágenes pertenecen a sus respectivos flujos.
+Según ADR-008, un código con formato `NULL` se conserva y se registra como tamaño sin mapping gobernado. Un código informado aplica su formato contractual, incluido `NULL`. Si faltan ambos datos, se conserva el par previo. Un formato informado sin código genera un diagnóstico y conserva el par previo.
+
+## Aprobación, calidad y publicación
+
+- `commercialStatus` distingue `APPROVED`, `PROVISIONAL` y `OUT_OF_SCOPE`. Las filas sin verificación empiezan en `OUT_OF_SCOPE`. Un UPSERT que promociona a `APPROVED` conserva el UUID y el enriquecimiento editorial.
+- `catalogStatus` es el gate de precio. `READY` exige precio positivo, finito y motivo `READY`. `BLOCKED` exige motivo de bloqueo, invalida el precio y despublica en la misma operación.
+- `isPublished` es la decisión editorial. PostgreSQL solo permite `true` con `APPROVED` y `READY`. Una promoción o recuperación de calidad permite una nueva decisión editorial.
+- Las referencias que salen del conjunto activo conservan el producto y todo su enriquecimiento. La reconciliación las marca `OUT_OF_SCOPE` y despublica. Este estado expresa alcance de sincronización y no una decisión de exclusión comercial. El sync recurrente conserva las filas ausentes.
+
+Las futuras consultas públicas, variantes, búsqueda y checkout deberán comprobar en backend que el producto está `APPROVED` y `READY`, junto con la publicación editorial y los demás requisitos de cada flujo. El catálogo provisional puede consultarse y enriquecerse desde herramientas privadas de desarrollo y PIM.
 
 ## Ejecución y transacciones
 
-La CLI previsualiza por defecto con una sesión Ecommerce de solo lectura. `--limit` reduce el resumen de destino después de validar el origen completo. `--apply` escribe el conjunto completo en una transacción. Un bloqueo consultivo serializa los escritores antes del snapshot del DW. El plan de cambios de destino se protege de ediciones concurrentes hasta el commit.
+La CLI previsualiza por defecto con una sesión Ecommerce de solo lectura. `--limit` reduce el resumen de destino después de validar el origen completo. `--apply` escribe el conjunto completo y reconcilia las ausencias en una transacción. Un bloqueo consultivo serializa los escritores antes del snapshot del DW. El plan de destino se protege de ediciones concurrentes hasta el commit.
 
-El UPSERT mantiene el UUID y escribe solo cambios efectivos. `priceSyncedAt` registra la primera evaluación o un cambio de precio o estado. `importedFromDwAt` registra el alta o el último cambio efectivo del sync. Una repetición idéntica conserva ambos timestamps. El resumen incluye operaciones por entidad y estado, recuento por Wave, diagnósticos y una huella SHA-256 de los atributos y de la membresía aprobada.
+El UPSERT mantiene el UUID y escribe solo cambios efectivos. `priceSyncedAt` registra la primera evaluación o un cambio de precio o calidad. `importedFromDwAt` registra el alta o último cambio efectivo, incluidas las transiciones comerciales. Una repetición idéntica conserva ambos timestamps. La huella SHA-256 cubre atributos y membresía aprobada, y en PREVIEW incluye la lista gobernada y los candidatos efectivos. El resumen separa las operaciones por calidad, estado comercial y salidas de alcance.
 
-El control exclusivo de Wave 1, con 776 referencias del snapshot revisado, se aplica mediante parámetros de lanzamiento. El pipeline recurrente incorpora aprobados de futuras Waves mediante el mismo contrato. La limpieza excepcional DEV es un procedimiento separado.
+PREVIEW exige `ECOMMERCE_ENV=development` o `test`, una conexión TCP explícita a un destino de desarrollo o pruebas local y validación de la base, puerto y direcciones de la sesión conectada. La configuración ausente, productiva o ambigua se rechaza tanto para dry-run como para apply. Analytics se consulta con un rol dedicado de lectura cuando está disponible.
 
-[Modelo Fase 1](ecommerce-core-v1.md) · [CLI y pruebas](../../integrations/dw_catalog_sync/README.md) · [Procedimiento controlado de primera carga](wave1-dev-load.md)
+[CLI y pruebas](../../integrations/dw_catalog_sync/README.md) · [Procedimiento histórico de primera carga](wave1-dev-load.md)
 
 ## Evidencias históricas de V0
 

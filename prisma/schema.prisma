@@ -24,6 +24,14 @@ enum CatalogStatus {
   @@map("catalog_status_enum")
 }
 
+enum CommercialStatus {
+  APPROVED
+  PROVISIONAL
+  OUT_OF_SCOPE
+
+  @@map("commercial_status_enum")
+}
+
 model Brand {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sourceBrandId String?   @unique @map("source_brand_id")
@@ -73,6 +81,7 @@ model Product {
   format           String?
   catalogStatus    CatalogStatus? @map("catalog_status")
   qualityReason    String?        @map("quality_reason")
+  commercialStatus CommercialStatus @default(OUT_OF_SCOPE) @map("commercial_status")
   isPublished      Boolean        @default(false) @map("is_published")
   price            Decimal?       @db.Decimal(18, 4)
   vatRate          Decimal?       @map("vat_rate") @db.Decimal(5, 2)

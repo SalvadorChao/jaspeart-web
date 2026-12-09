@@ -10,7 +10,7 @@ from dataclasses import asdict
 import psycopg
 
 from . import CatalogError
-from .config import Settings, load_settings
+from .config import Settings, load_settings, preview_environment
 from .extract import extract_current_dw_catalog
 from .load import ecommerce_transaction, load_catalog_to_ecommerce
 from .transform import transform_catalog_data
@@ -28,6 +28,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     mode.add_argument("--dry-run", dest="apply", action="store_false", help="Preview changes (default)")
     mode.add_argument("--apply", action="store_true", help="Write the complete catalog in one transaction")
     parser.set_defaults(apply=False)
+    parser.add_argument("--mode", choices=("OFFICIAL", "PREVIEW"), default="OFFICIAL",
+                        help="Official catalog (default) or governed local preview")
     parser.add_argument("--limit", type=int, help="Preview at most this many products after validating the full source")
     parser.add_argument("--expect-exclusive-wave", help="Optional release guard for a single approved Wave")
     parser.add_argument("--expect-count", type=int, help="Expected cardinality of the guarded Wave")
@@ -43,9 +45,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def run(settings: Settings, args: argparse.Namespace) -> dict:
-    with ecommerce_transaction(settings.ecommerce_database_url, dry_run=not args.apply) as conn:
+    preview_env = preview_environment(settings) if args.mode == "PREVIEW" else None
+    with ecommerce_transaction(
+        settings.ecommerce_database_url, dry_run=not args.apply, preview_env=preview_env
+    ) as conn:
         extracted = extract_current_dw_catalog(
-            settings.dw_database_url, exclusive_wave=args.expect_exclusive_wave, expected_count=args.expect_count
+            settings.dw_database_url, exclusive_wave=args.expect_exclusive_wave,
+            expected_count=args.expect_count, mode=args.mode
         )
         if args.expect_sha256 is not None and extracted.sha256 != args.expect_sha256:
             raise CatalogError(f"Source SHA-256 differs from reviewed snapshot. Actual: {extracted.sha256}")
@@ -57,12 +63,14 @@ def run(settings: Settings, args: argparse.Namespace) -> dict:
     diagnostics = summary.pop("diagnostics")
     return {
         "mode": "apply" if args.apply else "dry-run",
+        "catalog_mode": args.mode,
         "limit": args.limit,
         "source": {
             "products": len(extracted.rows),
             "approved_by_wave": extracted.approved_by_wave,
             "sha256": extracted.sha256,
             "by_status": dict(Counter(row.catalog_status for row in extracted.rows)),
+            "by_commercial_status": dict(Counter(product.commercial_status for product in transformed.products)),
             "size_format_informed": sum(
                 product.size_code is not None and product.format is not None for product in transformed.products
             ),
