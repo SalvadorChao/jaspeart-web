@@ -1,83 +1,115 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal, localcontext
 
+from . import CatalogError
 from .extract import ExtractionResult
 
 
 @dataclass(frozen=True)
+class ProductInput:
+    erp_code: str
+    erp_name: str | None
+    brand_key: str | None
+    family_key: str | None
+    subfamily_key: str | None
+    size_code: str | None
+    format: str | None
+    price: Decimal | None
+    catalog_status: str
+    quality_reason: str
+
+
+@dataclass(frozen=True)
 class TransformResult:
-    brands: list[dict]
-    families: list[dict]
-    subfamilies: list[dict]
-    products: list[dict]
-    discarded_rows: list[dict]
-    profiling: dict[str, int]
-    open_questions: list[str]
+    brands: dict[str, str]
+    families: dict[str, str | None]
+    subfamilies: dict[str, str | None]
+    products: list[ProductInput]
+    diagnostics: dict[str, int]
 
 
-def transform_catalog_data(extracted: ExtractionResult) -> TransformResult:
-    discarded: list[dict] = []
+def _informed(value: str | None) -> str | None:
+    return value if value is not None and value.strip() else None
 
-    brands = []
-    seen_brand = set()
-    for row in extracted.brands:
-        if row.source_brand_id in seen_brand:
-            continue
-        seen_brand.add(row.source_brand_id)
-        brands.append(
-            {
-                "source_brand_id": row.source_brand_id,
-                "name": row.name,
-            }
-        )
 
-    families = []
-    seen_family = set()
-    for row in extracted.families:
-        if row.source_family_id in seen_family:
-            continue
-        seen_family.add(row.source_family_id)
-        families.append(
-            {
-                "source_family_id": row.source_family_id,
-                "name": row.name,
-            }
-        )
+def brand_comparison_key(name: str) -> str:
+    return name.strip().casefold()
 
+
+def _add_classification(
+    masters: dict[str, str | None],
+    code: str | None,
+    name: str | None,
+    dimension: str,
+    diagnostics: Counter,
+) -> str | None:
+    code, name = _informed(code), _informed(name)
+    if (code is None) != (name is None):
+        diagnostics[f"incomplete_{dimension}"] += 1
+    if code is None:
+        return None
+    previous_name = masters.get(code)
+    if name is not None and previous_name is not None and name != previous_name:
+        raise CatalogError(f"Conflicting {dimension} names for code {code!r}")
+    masters[code] = name if name is not None else previous_name
+    return code
+
+
+def _validate_price(code: str, status: str, reason: str | None, price: Decimal | None) -> None:
+    if status == "BLOCKED":
+        if price is not None or not _informed(reason) or reason == "READY":
+            raise CatalogError(f"Invalid BLOCKED price or reason for {code!r}")
+        return
+    if status != "READY":
+        raise CatalogError(f"Unknown catalog status for {code!r}: {status!r}")
+    if reason != "READY" or not isinstance(price, Decimal) or not price.is_finite() or not 0 < price < 10**14:
+        raise CatalogError(f"Invalid READY price or reason for {code!r}")
+    with localcontext() as context:
+        context.prec = 19
+        if price != price.quantize(Decimal("0.0001")):
+            raise CatalogError(f"Price cannot be stored exactly as numeric(18,4) for {code!r}")
+
+
+def transform_catalog_data(source: ExtractionResult) -> TransformResult:
+    brands: dict[str, str] = {}
+    brand_keys: dict[str, str] = {}
+    families: dict[str, str | None] = {}
+    subfamilies: dict[str, str | None] = {}
+    diagnostics: Counter = Counter()
+    formats: dict[str, str] = {}
     products = []
-    seen_product = set()
-    duplicate_products = 0
-    for row in extracted.products:
-        if row.erp_code in seen_product:
-            duplicate_products += 1
-            discarded.append({"entity": "product", "reason": "duplicate_erp_code", "key": row.erp_code})
-            continue
-        if row.erp_name is None or not str(row.erp_name).strip():
-            discarded.append({"entity": "product", "reason": "missing_erp_name", "key": row.erp_code})
-            continue
-        seen_product.add(row.erp_code)
-        products.append(
-            {
-                "erp_code": row.erp_code,
-                "erp_name": row.erp_name,
-                "source_brand_id": row.source_brand_id,
-                "source_family_id": row.source_family_id,
-                "source_subfamily_id": row.source_subfamily_id,
-                "imported_from_dw_at": row.imported_from_dw_at,
-            }
+
+    for row in source.rows:
+        _validate_price(row.prod_cod, row.catalog_status, row.quality_reason, row.precio_web)
+        brand = _informed(row.marca_nombre)
+        if brand is not None:
+            comparison = brand_comparison_key(brand)
+            previous = brand_keys.setdefault(comparison, brand)
+            if previous != brand:
+                raise CatalogError(f"Ambiguous source brand names: {previous!r}, {brand!r}")
+            brands[brand] = brand
+
+        family = _add_classification(families, row.familia_cod, row.familia_nombre, "family", diagnostics)
+        subfamily = _add_classification(
+            subfamilies, row.subfamilia_cod, row.subfamilia_nombre, "subfamily", diagnostics
         )
+        size, format_name = _informed(row.tamano_cod), _informed(row.formato)
+        if (size is None) != (format_name is None):
+            diagnostics["incomplete_size_format"] += 1
+            size, format_name = None, None
+        if size is not None and format_name is not None:
+            if formats.setdefault(size, format_name) != format_name:
+                raise CatalogError(f"Conflicting formats for source size code {size!r}")
+        name = _informed(row.descripcion)
+        for attribute, value in (("description", name), ("brand", brand), ("family", family), ("subfamily", subfamily)):
+            if value is None:
+                diagnostics[f"missing_{attribute}"] += 1
 
-    profiling = dict(extracted.profiling)
-    profiling["duplicate_erp_codes"] = duplicate_products
-    profiling["discarded_rows"] = len(discarded)
-
-    return TransformResult(
-        brands=brands,
-        families=families,
-        subfamilies=[],
-        products=products,
-        discarded_rows=discarded,
-        profiling=profiling,
-        open_questions=list(extracted.open_questions),
-    )
+        products.append(ProductInput(
+            row.prod_cod, name, brand, family, subfamily, size, format_name,
+            row.precio_web, row.catalog_status, row.quality_reason,
+        ))
+    return TransformResult(brands, families, subfamilies, products, dict(diagnostics))

@@ -1,0 +1,214 @@
+# WORKLOG — JaspeArt Web
+
+Registro cronológico de actividad de los agentes que trabajan en el repositorio. Complementa el historial de Git; no lo sustituye.
+
+- Reglas y campos: ver [AGENTS.md](./AGENTS.md) → *Agent Working Agreement*.
+- Append-only: añadir entradas al final. No reescribir entradas anteriores salvo corrección explícita y marcada.
+- Convenciones: `N/A` = no aplica; `NOT_VERIFIED` = no verificable con Git ni evidencias disponibles; `RETROSPECTIVE` = reconstruida desde Git.
+
+---
+
+## WL-001 · RETROSPECTIVE · Baseline del proyecto
+
+- **Fecha:** 2026-09-04 (fecha del commit)
+- **Agente y modelo:** NOT_VERIFIED
+- **TX:** N/A
+- **Modo:** RETROSPECTIVE (modo original NOT_VERIFIED)
+- **Commit base:** 13e46e9
+- **Objetivo:** Según mensaje del commit, establecer la base del proyecto.
+- **Acciones relevantes:** Añade `.github/copilot-instructions.md`, `backlog/28_08_2026_backlogweb.docx`, documentación en `docs/` (discovery, OQ, producto, UX, arquitectura) y placeholders en `reference/`.
+- **Decisiones aprobadas:** NOT_VERIFIED
+- **Propuestas pendientes:** NOT_VERIFIED
+- **Pruebas y evidencias:** `git show --stat 2b64d8a`
+- **Resultados:** Documentación y configuración base incorporadas.
+- **Bloqueos:** N/A
+- **Estado:** Completado (commit existente)
+- **Siguiente paso:** N/A
+- **Commit resultante:** 2b64d8a
+
+---
+
+## WL-002 · RETROSPECTIVE · Base de datos ecommerce con Prisma
+
+- **Fecha:** 2026-09-08 (fecha del commit)
+- **Agente y modelo:** NOT_VERIFIED
+- **TX:** N/A
+- **Modo:** RETROSPECTIVE (modo original NOT_VERIFIED)
+- **Commit base:** 2b64d8a
+- **Objetivo:** Según mensaje del commit, configurar la base de datos ecommerce con Prisma.
+- **Acciones relevantes:** Añade `prisma/schema.prisma`, la migración `prisma/migrations/20260904191452_init_core_catalog_v0/migration.sql`, `package.json`, `package-lock.json` y `.env.example`.
+- **Decisiones aprobadas:** NOT_VERIFIED
+- **Propuestas pendientes:** NOT_VERIFIED
+- **Pruebas y evidencias:** `git show --stat ebede18`
+- **Resultados:** Esquema y migración inicial del catálogo core v0 incorporados.
+- **Bloqueos:** N/A
+- **Estado:** Completado (commit existente)
+- **Siguiente paso:** N/A
+- **Commit resultante:** ebede18
+
+---
+
+## WL-003 · RETROSPECTIVE · Sincronización reutilizable desde el DW
+
+- **Fecha:** 2026-09-08 (fecha del commit)
+- **Agente y modelo:** NOT_VERIFIED
+- **TX:** N/A
+- **Modo:** RETROSPECTIVE (modo original NOT_VERIFIED)
+- **Commit base:** ebede18
+- **Objetivo:** Según mensaje del commit, añadir una sincronización reutilizable del catálogo desde el DW.
+- **Acciones relevantes:** Añade `integrations/dw_catalog_sync/` (código en `src/`, tests en `tests/`), `docs/architecture/dw-catalog-sync.md`.
+- **Decisiones aprobadas:** NOT_VERIFIED
+- **Propuestas pendientes:** NOT_VERIFIED
+- **Pruebas y evidencias:** Tests presentes en `integrations/dw_catalog_sync/tests/` (`test_idempotency_logic.py`, `test_load_logic.py`). Ejecución NOT_VERIFIED.
+- **Resultados:** Integración incorporada al repositorio.
+- **Bloqueos:** N/A
+- **Estado:** Completado (commit existente)
+- **Siguiente paso:** N/A
+- **Commit resultante:** d21f2a0
+
+---
+
+## WL-004 · RETROSPECTIVE · Esqueleto de la aplicación Next.js
+
+- **Fecha:** 2026-09-08 (fecha del commit)
+- **Agente y modelo:** NOT_VERIFIED
+- **TX:** N/A
+- **Modo:** RETROSPECTIVE (modo original NOT_VERIFIED)
+- **Commit base:** d21f2a0
+- **Objetivo:** Según mensaje del commit, crear el esqueleto de la aplicación Next.js.
+- **Acciones relevantes:** Añade `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `postcss.config.mjs` y `src/app/` (layout, page, globals.css).
+- **Decisiones aprobadas:** NOT_VERIFIED
+- **Propuestas pendientes:** NOT_VERIFIED
+- **Pruebas y evidencias:** `git show --stat 6c4b4b3`
+- **Resultados:** Aplicación base creada.
+- **Bloqueos:** N/A
+- **Estado:** Completado (commit existente)
+- **Siguiente paso:** N/A
+- **Commit resultante:** 6c4b4b3
+
+---
+
+## WL-005 · RETROSPECTIVE · Dirección visual V1
+
+- **Fecha:** 2026-09-30 (fecha del commit)
+- **Agente y modelo:** NOT_VERIFIED
+- **TX:** N/A
+- **Modo:** RETROSPECTIVE (modo original NOT_VERIFIED)
+- **Commit base:** 6c4b4b3
+- **Objetivo:** Según mensaje del commit, definir la dirección visual V1.
+- **Acciones relevantes:** Añade `reference/design-v1/DESIGN_DIRECTION.md` e imágenes de referencia (`line-e/`, `lovable/`).
+- **Decisiones aprobadas:** NOT_VERIFIED
+- **Propuestas pendientes:** NOT_VERIFIED
+- **Pruebas y evidencias:** `git show --stat ab1e632`
+- **Resultados:** Documento de dirección visual incorporado como referencia.
+- **Bloqueos:** N/A
+- **Estado:** Completado (commit existente)
+- **Siguiente paso:** N/A
+- **Commit resultante:** ab1e632
+
+---
+
+## WL-006 · RETROSPECTIVE · Implementación visual ecommerce V1
+
+- **Fecha:** 2026-09-30 (fecha del commit)
+- **Agente y modelo:** NOT_VERIFIED
+- **TX:** N/A
+- **Modo:** RETROSPECTIVE (modo original NOT_VERIFIED)
+- **Commit base:** 5d68363 (commit previo `chore: ignore historical visual prototypes`, solo ajusta `.gitignore`)
+- **Objetivo:** Según mensaje del commit, implementar la experiencia visual ecommerce V1.
+- **Acciones relevantes:** Añade páginas `src/app/` (home, `categoria/[slug]`, `producto/[slug]`, not-found), componentes de `catalog/`, `home/`, `layout/` y `product/`, y `src/lib/catalog/` con `mock-data.ts` (datos ficticios de desarrollo).
+- **Decisiones aprobadas:** NOT_VERIFIED
+- **Propuestas pendientes:** NOT_VERIFIED
+- **Pruebas y evidencias:** `git show --stat 6ffed1b`. Ejecución NOT_VERIFIED.
+- **Resultados:** Catálogo y páginas V1 con datos mock incorporados. Los datos mock no son datos reales de JaspeArt.
+- **Bloqueos:** N/A
+- **Estado:** Completado (commit existente)
+- **Siguiente paso:** N/A
+- **Commit resultante:** 6ffed1b
+
+---
+
+## WL-007 · RETROSPECTIVE · Carrito y checkout demo
+
+- **Fecha:** 2026-09-30 (fecha del commit)
+- **Agente y modelo:** NOT_VERIFIED
+- **TX:** N/A
+- **Modo:** RETROSPECTIVE (modo original NOT_VERIFIED)
+- **Commit base:** 6ffed1b
+- **Objetivo:** Según mensaje del commit, añadir carrito y flujo de checkout demo.
+- **Acciones relevantes:** Añade `src/app/cesta/`, `src/app/checkout/`, `src/app/pedido/confirmado/`, `src/components/cart/`, `src/components/checkout/`, `src/lib/cart/cart.ts` y `src/lib/checkout/demo-order.ts`. Elimina `src/components/product/QuantityStepper.tsx`.
+- **Decisiones aprobadas:** NOT_VERIFIED
+- **Propuestas pendientes:** NOT_VERIFIED
+- **Pruebas y evidencias:** `git show --stat c27be95`. Ejecución NOT_VERIFIED.
+- **Resultados:** Flujo demo de carrito y checkout incorporado en la rama `feat/v1-cart-checkout`.
+- **Bloqueos:** N/A
+- **Estado:** Completado (commit existente)
+- **Siguiente paso:** NOT_VERIFIED
+- **Commit resultante:** c27be95
+
+---
+
+## WL-008 · Gobernanza: Agent Working Agreement y WORKLOG
+
+- **Fecha:** 2026-11-24
+- **Agente y modelo:** Asistente de IA con Copilot SDK en VS Code. Modelo NOT_VERIFIED.
+- **TX:** N/A (sin identificador de tarea asignado)
+- **Modo:** WRITE autorizado (solo `AGENTS.md` y `WORKLOG.md`)
+- **Commit base:** c27be95 (HEAD de `feat/v1-cart-checkout`)
+- **Objetivo:** Establecer un registro de actividad persistente y compartido para los agentes, con reglas de trabajo en `AGENTS.md`.
+- **Acciones relevantes:**
+  - `AGENTS.md`: añadida la sección *Agent Working Agreement* después del bloque `nextjs-agent-rules`, que se preserva sin cambios.
+  - `WORKLOG.md`: creado con cabecera, convenciones y entradas WL-001 a WL-008.
+  - No se ha ejecutado `git add`, `commit` ni `push`.
+- **Decisiones aprobadas:** Estructura del WORKLOG, campos obligatorios y modos READ ONLY / WRITE autorizado, según la solicitud del usuario.
+- **Propuestas pendientes:** Revisión humana de `AGENTS.md` y `WORKLOG.md`, y de las entradas RETROSPECTIVE antes de cualquier commit.
+- **Pruebas y evidencias:** Verificación de rutas y commits citados con `git log` y `git show --stat`. Comprobación de que el bloque `nextjs-agent-rules` permanece intacto.
+- **Resultados:** Ambos archivos listos para revisión.
+- **Bloqueos:**
+  - `PLAN.md`, `KNOWN_ISSUES.md`, `.vscode/` y el script pendiente de T14 no existen en el repositorio. No se han referenciado en el WORKLOG.
+  - No hay identificadores TX/T-xx en commits ni en la documentación. Las entradas históricas usan N/A.
+  - `AGENTS.md` y `CLAUDE.md` no están versionados (`??`). Su commit requiere decisión del usuario.
+  - Cambios ajenos sin incluir: `M README.md`, `M docs/architecture/dw-catalog-sync.md`, `M docs/architecture/ecommerce-core-v0.md`, `M docs/oq/oq-ecommerce-data-model.md`, `M docs/product/ecommerce-data-model.md`, `?? docs/architecture/dw-ecommerce-catalog-contract-v1.md`, `?? docs/propuesta-negociov1/`, `?? tsconfig.tsbuildinfo`.
+- **Estado:** Pendiente de revisión. Sin commit ni push.
+- **Siguiente paso:** Revisar ambos archivos. Si se aprueba, indicar expresamente qué archivos incluir en el commit (solo `AGENTS.md` y `WORKLOG.md`) y autorizar commit y push.
+- **Commit resultante:** N/A (pendiente de autorización)
+
+---
+
+## WL-009 · Fase 1B · Integración del catálogo contractual
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 1B.
+- **Modo** — WRITE autorizado en el worktree de implementación y PostgreSQL aislado de pruebas.
+- **Commit base** — `d21f2a0`, comprobado contra `origin/main`. Rama `feat/wave1-catalog-sync` en `../jaspeart-web-wave1`.
+- **Objetivo** — Preparar la integración recurrente del catálogo aprobado y el procedimiento local para la primera carga.
+- **Acciones relevantes** — Añadidos el contrato ejecutable en `integrations/dw_catalog_sync/`, la migración `20261209120000_wave1_catalog_contract` y la limpieza transaccional DEV por conjunto revisado. Conservados el checksum inicial y las líneas de trabajo de las otras ramas.
+- **Decisiones aprobadas** — Identidad opaca por código, clasificaciones independientes, precio `numeric(18,4)`, gate en PostgreSQL, retirada de ProductRange y snapshot permanente con la unión de aprobados. Gamas, agrupaciones y variantes quedan en Fase 2 · PIM.
+- **Propuestas pendientes** — N/A. La primera carga queda documentada en `docs/architecture/wave1-dev-load.md`.
+- **Pruebas y evidencias** — 56 pruebas pytest correctas, incluidas transacciones y restricciones PostgreSQL. `prisma validate`, `migrate deploy`, `migrate status` y diff sin diferencias en la instancia de prueba. Copia custom de V0 restaurada con sus 96 UUID. Ensayo sintético con 92 bajas DEV, 772 altas, 4 UUID conservados, 775 READY, 1 BLOCKED y repetición sin actualizaciones.
+- **Resultados** — Preflight local READ ONLY con 776 aprobados, 4 coincidencias y 92 residuos sin datos comerciales o dependencias detectadas. Prisma autenticó mediante introspección de solo lectura con la credencial local vigente cargada en memoria.
+- **Bloqueos** — Autorización de Fase 1C pendiente para migrar, limpiar y cargar en DEV. La configuración original conserva la credencial anterior y el procedimiento documenta la inyección segura para la sesión autorizada.
+- **Estado** — Implementación y pruebas completadas. Operaciones de Fase 1C pendientes.
+- **Siguiente paso** — Revisar el worktree y ejecutar el procedimiento de Fase 1C tras autorización.
+- **Commit resultante** — N/A.
+
+---
+
+## WL-010 · Fase 1C · Carga real Wave 1 en DEV
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 1C.
+- **Modo** — WRITE autorizado para migración, limpieza y carga en `jaspeart_ecommerce` local y actualización de WORKLOG; DW en solo lectura.
+- **Commit base** — `d21f2a0e370923074e9cba579b8b4738d8635c8a`; rama `feat/wave1-catalog-sync`, worktree `../jaspeart-web-wave1`.
+- **Objetivo** — Migrar y cargar el catálogo contractual Wave 1 en DEV y verificar su reconciliación e idempotencia.
+- **Acciones relevantes** — Verificadas conexiones, estado y checksum de migración inicial; aplicada `20261209120000_wave1_catalog_contract`; previsualizados y eliminados los 92 residuos DEV por las huellas revisadas; ejecutados dry-run, carga real y segunda carga real; efectuadas comprobaciones SQL y comparación de timestamps.
+- **Decisiones aprobadas** — El propietario autorizó omitir la copia de seguridad previa exclusivamente para esta operación DEV. No se ejecutó `pg_dump` ni otro respaldo previo. Esta excepción no establece una política general.
+- **Propuestas pendientes** — N/A.
+- **Pruebas y evidencias** — Huella contractual `b48a44927586b6d47602d518e42a548cc8cbb55f182e5a2c54d42d1c89bf1840`; huella de los 92 residuos `6a4d93ff372dcc745fbe71043c720f5cd1b7a3bca47fff976ec7fd628ae36579`. Sin dependencias ni enriquecimiento protegidos detectados. `prisma migrate status` actualizado y `prisma migrate diff` sin diferencias. Dry-run: 772 altas, 4 actualizaciones, 0 errores. Reconciliación SQL: 0 discrepancias y 4 UUID conservados. Repetición real: 0 altas, 0 actualizaciones, 776 sin cambios; `price_synced_at`, `imported_from_dw_at` y `updated_at` sin cambios. Dry-run final: 776 sin cambios y 0 fuera de contrato. El DW se consultó con `default_transaction_read_only=on` y la huella contractual permaneció igual.
+- **Resultados** — 776 productos, 775 READY, 1 BLOCKED con precio NULL y sin publicación, 0 publicados, 0 residuos, 754 pares tamaño/formato informados, 22 ausentes, 776 códigos únicos y 85 con ceros iniciales. Carga inicial: 772 altas y 4 actualizaciones.
+- **Bloqueos** — N/A. La ausencia de modificaciones globales ajenas en DW fuera del snapshot contractual es NOT_VERIFIED.
+- **Estado** — Fase 1C completada; migración, limpieza y cargas confirmadas en DEV. Sin commit ni push.
+- **Siguiente paso** — Fase 1D solo cuando se solicite expresamente.
+- **Commit resultante** — N/A.
