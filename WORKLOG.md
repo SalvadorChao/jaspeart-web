@@ -273,3 +273,45 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado** — Fase 2A cerrada.
 - **Siguiente paso** — Fase 2B pendiente de autorización expresa.
 - **Commit resultante** — El commit que contiene esta entrada.
+
+
+---
+
+## WL-014 · Fase 2B · Paso 1 · Caracterización del catálogo PIM
+
+- **Fecha** — 2026-12-09, Europe/Madrid.
+- **Agente y modelo** — Codex, GPT-6.
+- **TX** — FASE 2B · Paso 1 · Discovery PIM.
+- **Modo** — WRITE autorizado exclusivamente en `docs/product/pim/discovery/` y WORKLOG del worktree de integración. PostgreSQL y Analytics en READ ONLY.
+- **Commit base** — `1786ac3757c7110ec19c86e25547a4909dd5ecf0`, rama `feat/v1-catalog-integration`, worktree `../jaspeart-web-integrated`. Analytics base `200dafefae442dc6353284e0fdf7c1e2dac7d682`, con fuentes locales vigentes y cambios preexistentes preservados.
+- **Objetivo** — Preparar evidencias y ocho casos reutilizables para diseñar gamas, agrupaciones de compra, variantes y atributos sin cerrar el esquema PIM.
+- **Acciones relevantes** — Lectura del esquema Prisma actual, WORKLOG y artefactos comerciales locales. Snapshot PostgreSQL con `default_transaction_read_only=on` y `REPEATABLE READ READ ONLY`; conciliación exacta de códigos con Excel, JSON incrustado del simulador y grupos históricos de coherence. Generados tres documentos y un CSV de 17 campos, sin precios ni exportación completa del catálogo. Procesamiento temporal fuera del repositorio.
+- **Decisiones aprobadas** — Alcance documental autorizado por el encargo. No hay nuevas decisiones de entidades, agrupaciones PIM, variantes, equivalencias o aprobación comercial. Se incluyen PROVISIONAL y BLOCKED sin restricción de precio.
+- **Propuestas pendientes** — Preguntas de los bloques de diseño posteriores en `03-modeling-challenges.md`; interpretación comercial futura de conflictos de color, referencia de fabricante, marca y unidades.
+- **Pruebas y evidencias** — `01-catalog-profile.md` registra fuentes con SHA-256, SQL READ ONLY, reglas de casos y fragmentos de reproducción. Snapshot 18:51:14+01:00 y segunda lectura idénticos en los campos consultados. Coinciden los 7.219 pares gama/código entre Excel y HTML y el hash del Excel referenciado por el simulador. Los 907 códigos/descripciones coinciden con la matriz; 849 filas CSV únicas con valores de origen intactos, arrays de grupos alineados y recuentos por caso comprobados. Códigos citados contrastados con catálogo o fuentes externas identificadas. Validación documental y `git diff --check`.
+- **Resultados** — 907 Product: 776 APPROVED, 131 PROVISIONAL, 867 READY, 40 BLOCKED, 0 publicados. Casos C01–C08: 270 / 315 / 151 / 9 / 21 / 44 / 27 / 12 SKU, sin solapes; 58 SKU restantes incluidos en perfil global. 69 grupos vigentes representados; 752 SKU del CSV tienen además grupo histórico de coherence y 97 solo grupo de matriz. Destacan 72 tokens cromáticos compartidos tubo/godet, mezcla de estuche e individuales POSCA, 11 pinceles 296 con marca ERP Amsterdam, colisiones de tokens y referencias de fabricante.
+- **Bloqueos** — N/A para completar la caracterización. Formas de espátula, atributos técnicos ausentes, componentes exactos de sets y equivalencias siguen NO INFORMADOS/NOT_VERIFIED según el dossier; no impiden este entregable. Sin consultas externas a fabricantes ni enriquecimiento con IA.
+- **Estado** — Caracterización completada; documentos preparados para revisión. Sin cambios en bases, Prisma, sincronización, Analytics o frontend; sin git add, commit ni push.
+- **Siguiente paso** — Detenerse tras este discovery. El diseño de gamas y agrupaciones corresponde al siguiente encargo.
+- **Commit resultante** — N/A.
+
+
+---
+
+## WL-015 ? Cierre y versionado de Fase 2B ? Paso 1
+
+- **Fecha** ? 2026-12-09, Europe/Madrid.
+- **Agente y modelo** ? Codex, GPT-6.
+- **TX** ? FASE 2B ? Paso 1 ? Cierre.
+- **Modo** ? WRITE autorizado para WORKLOG, commit y push exclusivamente de los cuatro entregables de discovery y su registro.
+- **Commit base** ? `1786ac3757c7110ec19c86e25547a4909dd5ecf0`, rama `feat/v1-catalog-integration`, worktree `../jaspeart-web-integrated`.
+- **Objetivo** ? Versionar y publicar la caracterizaci?n completada en WL-014.
+- **Acciones relevantes** ? Revisi?n del alcance y del diff; comprobaci?n del CSV y de patrones sensibles; selecci?n expl?cita de los cinco archivos autorizados.
+- **Decisiones aprobadas** ? El usuario autoriz? expresamente commit y push. No se ampl?a el alcance de dise?o ni implementaci?n PIM.
+- **Propuestas pendientes** ? Preguntas de dise?o documentadas en `03-modeling-challenges.md`.
+- **Pruebas y evidencias** ? Se mantienen las evidencias de WL-014. Revalidados 849 c?digos ?nicos, recuentos C01?C08, arrays de grupos y marcadores de hip?tesis. Comprobaci?n de espacios y alcance del conjunto preparado mediante Git. Sin nuevas consultas ni cambios de base de datos.
+- **Resultados** ? Tres documentos y un CSV de discovery listos para versionado junto con las entradas WL-014 y WL-015; sin archivos ajenos.
+- **Bloqueos** ? N/A.
+- **Estado** ? Cierre autorizado; el resultado del commit y del push se comunica tras la verificaci?n remota.
+- **Siguiente paso** ? Detenerse tras publicar esta caracterizaci?n; el dise?o posterior requiere otro encargo.
+- **Commit resultante** ? El commit que contiene esta entrada.
