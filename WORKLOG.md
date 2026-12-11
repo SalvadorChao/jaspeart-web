@@ -454,3 +454,78 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado:** Fase 2B.1 cerrada en desarrollo.
 - **Siguiente paso:** Fase 2B.2 pendiente de autorización, sin iniciar.
 - **Commit resultante:** El commit que contiene esta entrada.
+
+---
+
+## Fase 2B.2A · Discovery interno aprobado y contrato complementario propuesto
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.2 Sol.
+- **TX:** 2B.2A · Persistencia del discovery y propuesta DW → PIM.
+- **Modo:** WRITE autorizado para documentación Web. PostgreSQL y Analytics en READ ONLY.
+- **Commit base:** Web `1935cf5`, Analytics `200dafe`, sobre las ramas y artefactos ya presentes.
+- **Objetivo:** Documentar la cobertura de las fuentes internas y validar una propuesta que conserve literales ERP y evidencia por fila.
+- **Acciones relevantes:** [Discovery y SQL propuesto](docs/product/pim/discovery/04-internal-sources.md). Se compararon OFFICIAL y PREVIEW y se investigaron los nombres de imagen en staging, landing, documentación y árboles locales de ambos repositorios.
+- **Decisiones aprobadas:** Discovery interno 2B.2A aprobado. El universo exploratorio es PREVIEW 907. La primera carga real se limita a los 776 aprobados de Wave 1, incluido su bloqueado. Wave 2 queda para diseño y pruebas antes de su revisión comercial y actualización ERP. Todo dato adicional del DW se entrega mediante vistas contractuales.
+- **Propuestas pendientes:** Aprobar la vista complementaria, el aislamiento de acceso por modalidad y los estados de campo. La fuente física de imágenes requiere confirmación por el responsable del ERP.
+- **Pruebas y evidencias:** Coberturas de fuentes y atributos separadas por Wave. SELECT en transacciones locales `REPEATABLE READ READ ONLY` con `ROLLBACK`. OFFICIAL 776 SKU y PREVIEW 907, con claves y estados idénticos al contrato operativo; PREVIEW coincide con Ecommerce local. Ocho casos de calidad ejecutados con CTE de prueba.
+- **Resultados:** 908 observaciones de maestro para PREVIEW. El afilalápices `4005402838998` genera tres conflictos de imagen y conserva ambos juegos. Las referencias son nombres base sin rutas. La búsqueda local no localizó binarios correspondientes.
+- **Bloqueos:** N/A para la propuesta. Repositorio original de imágenes pendiente de confirmación.
+- **Estado:** Discovery persistido y propuesta preparada para aprobación. Vistas y datos intactos.
+- **Siguiente paso:** Revisar el contrato antes de autorizar su implementación.
+- **Commit resultante:** N/A.
+
+---
+
+## Fase 2B.2A · Alcance de referencias de imagen
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.2 Sol.
+- **TX:** 2B.2A · Ajuste del contrato DW → PIM.
+- **Modo:** WRITE autorizado para documentación Web. PostgreSQL en READ ONLY.
+- **Commit base:** Web `1935cf5`.
+- **Objetivo y decisión aprobada:** Excluir `imagen1`, `imagen2` e `imagen3` del enriquecimiento interno y del [contrato propuesto](docs/product/pim/discovery/04-internal-sources.md). Se cierra la búsqueda de archivos referenciados por el ERP.
+- **Acciones relevantes:** Retiradas las referencias de las columnas, los estados y las evidencias del SQL. Se conserva el diseño v0.8 de `MediaAsset` y `MediaLink`. La obtención queda en enriquecimiento externo y prioriza fuentes oficiales de fabricantes, calidad visual, correspondencia exacta y autorización de uso comercial.
+- **Pruebas y evidencias:** SQL actualizado en `REPEATABLE READ READ ONLY`, con verificación de destino y `ROLLBACK`. OFFICIAL conservó 776 SKU y un bloqueado. PREVIEW conservó 907 SKU, 40 bloqueados y 908 observaciones. Las coberturas de referencia y `clacol` coinciden con la comprobación anterior.
+- **Propuestas pendientes:** Aprobación del contrato complementario actualizado.
+- **Resultados y estado:** Alcance actualizado en documentación. Vistas y datos intactos.
+- **Bloqueos:** N/A.
+- **Siguiente paso:** Revisar el contrato complementario antes de autorizar su implementación.
+- **Commit resultante:** N/A.
+
+---
+
+## Fase 2B.2A · Recuperación del contrato DW → PIM tras interrupción
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Copilot (asistente de IA en Copilot SDK para VS Code); modelo NOT_VERIFIED.
+- **TX:** 2B.2A · Recuperación y continuación de la implementación DW → PIM.
+- **Modo:** WRITE autorizado para documentación Web y para SQL y vistas en el DW local. PostgreSQL consultado en `REPEATABLE READ READ ONLY` con el procedimiento de `pgpass.conf`.
+- **Commit base:** Web `1935cf5`, Analytics `200dafe`.
+- **Objetivo:** Retomar el encargo interrumpido de Codex e implementar en Analytics el núcleo de evidencia ERP y las proyecciones OFFICIAL y PREVIEW.
+- **Estado encontrado (hecho verificado):** Codex solo llegó a persistir esta documentación (discovery y entradas 2B.2A) en Web, sin commit. En Analytics no existía SQL del contrato PIM. En `jaspeart` solo existían las cuatro vistas operativas y ninguna `dw.v_pim_*`. OFFICIAL devolvía 776 filas y PREVIEW 907. Sin commits ni pushes posteriores a `1935cf5` y `200dafe`.
+- **Acciones relevantes:** Creados [v_pim_articulo_origen_v1.sql](../jaspeart-analytics/sql/dw/ecommerce/v_pim_articulo_origen_v1.sql) y [pim-articulo-origen-v1.md](../jaspeart-analytics/docs/ecommerce/contracts/pim-articulo-origen-v1.md) en Analytics. Referencia desde [dw-catalog-sync.md](docs/architecture/dw-catalog-sync.md) y estado actualizado en el [discovery](docs/product/pim/discovery/04-internal-sources.md).
+- **Pruebas y evidencias:** `SELECT` de solo lectura del cuerpo aprobado: OFFICIAL 776 SKU (775 READY, 1 BLOCKED, 776 referencias, 737 `clacol`). PREVIEW 907 SKU (867 READY, 40 BLOCKED, 906 referencias, 746 `clacol`, 908 observaciones con fichero, fila y huella). Núcleo con 35.645 filas, una por `prod_cod` de `d_producto`.
+- **Bloqueos:** La ejecución del script de despliegue en el DW local (incluido su ensayo con `ROLLBACK`) fue denegada por el sistema de permisos. No se creó ninguna vista y no se reintentó.
+- **Estado:** SQL y documentación preparados. Despliegue, comprobación de idempotencia y validación sobre las vistas persistidas pendientes.
+- **Siguiente paso:** Ejecutar el script con autorización, repetir los recuentos sobre las vistas, comprobar la reejecución y publicar de forma selectiva.
+- **Commit resultante:** N/A. No se realizó commit ni push.
+
+---
+
+## Fase 2B.2A · Cierre del contrato DW → PIM
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Copilot (asistente de IA en Copilot SDK para VS Code); modelo NOT_VERIFIED.
+- **TX:** 2B.2A · Cierre y despliegue del contrato DW → PIM.
+- **Modo:** WRITE autorizado únicamente para crear las tres vistas PIM en PostgreSQL local `jaspeart`, documentación y publicación selectiva. Sin cambios en tablas ni datos maestros.
+- **Commit base:** Web `1935cf5`, Analytics `200dafe`.
+- **Objetivo:** Desplegar y validar las vistas del contrato y publicar de forma selectiva.
+- **Acciones relevantes:** Ensayo con `ROLLBACK` y despliegue con `COMMIT` del script de Analytics, más reejecución. El primer ensayo abortó por un tipo esperado erróneo de `prod_cod` (`character varying(50)` en el ERP, no `text`). Se corrigió en el SQL y en el contrato. No quedó ninguna vista tras el ensayo fallido.
+- **Pruebas y evidencias:** OFFICIAL 776 SKU (1 BLOCKED) y PREVIEW 907 SKU (40 BLOCKED), con 0 diferencias de código, estado y motivo frente a las vistas operativas. Dependencias directas exactas y sin Waves. Reejecución idempotente. Vistas operativas idénticas antes y después. Detalle en [pim-articulo-origen-v1.md](../jaspeart-analytics/docs/ecommerce/contracts/pim-articulo-origen-v1.md).
+- **Resultados:** Contrato desplegado y validado en el DW local. `wave2_preview_v1_prepare.sql` incorporado al control de versiones en Analytics tras comprobar su correspondencia con el despliegue, sin reejecutarlo.
+- **Propuestas pendientes:** Rol de consumo de mínimo privilegio en el DW. Consumidor PIM y primera carga de enriquecimiento limitada a Wave 1, fuera de este alcance.
+- **Bloqueos:** N/A.
+- **Estado:** Cerrado.
+- **Siguiente paso:** Implementar el consumidor PIM sobre las proyecciones contractuales.
+- **Commit resultante:** ver historial Git de la rama `feat/v1-catalog-integration`.

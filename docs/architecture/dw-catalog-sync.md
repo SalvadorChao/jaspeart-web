@@ -41,6 +41,10 @@ El UPSERT mantiene el UUID y escribe solo cambios efectivos. `priceSyncedAt` reg
 
 PREVIEW exige `ECOMMERCE_ENV=development` o `test`, una conexión TCP explícita a un destino de desarrollo o pruebas local y validación de la base, puerto y direcciones de la sesión conectada. La configuración ausente, productiva o ambigua se rechaza tanto para dry-run como para apply. Analytics se consulta con un rol dedicado de lectura cuando está disponible.
 
+## Contrato complementario DW → PIM
+
+La evidencia ERP adicional para el PIM (referencia de fabricante, `clacol`, procedencia, ausencias y conflictos) se entrega por vistas contractuales independientes del catálogo: `dw.v_pim_articulo_origen_official_v1` y `dw.v_pim_articulo_origen_preview_v1`. Su universo es exactamente el de la vista operativa de cada modalidad y no depende de ninguna Wave. Este sincronizador no las consume. Contrato y estado de despliegue en Analytics: `docs/ecommerce/contracts/pim-articulo-origen-v1.md`. Diseño aprobado en [04-internal-sources.md](../product/pim/discovery/04-internal-sources.md).
+
 [CLI y pruebas](../../integrations/dw_catalog_sync/README.md) · [Procedimiento histórico de primera carga](wave1-dev-load.md)
 
 ## Evidencias históricas de V0
