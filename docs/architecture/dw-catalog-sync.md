@@ -43,7 +43,25 @@ PREVIEW exige `ECOMMERCE_ENV=development` o `test`, una conexión TCP explícita
 
 ## Contrato complementario DW → PIM
 
-La evidencia ERP adicional para el PIM (referencia de fabricante, `clacol`, procedencia, ausencias y conflictos) se entrega por vistas contractuales independientes del catálogo: `dw.v_pim_articulo_origen_official_v1` y `dw.v_pim_articulo_origen_preview_v1`. Su universo es exactamente el de la vista operativa de cada modalidad y no depende de ninguna Wave. Este sincronizador no las consume. Contrato y estado de despliegue en Analytics: `docs/ecommerce/contracts/pim-articulo-origen-v1.md`. Diseño aprobado en [04-internal-sources.md](../product/pim/discovery/04-internal-sources.md).
+La evidencia ERP adicional para el PIM (referencia de fabricante, `clacol`, procedencia, ausencias y conflictos) se entrega por vistas contractuales independientes del catálogo: `dw.v_pim_articulo_origen_official_v1` y `dw.v_pim_articulo_origen_preview_v1`. Su universo es exactamente el de la vista operativa de cada modalidad y no depende de ninguna Wave. Este sincronizador de catálogo no las consume: lo hace la ingestión de evidencias descrita a continuación. Contrato y estado de despliegue en Analytics: `docs/ecommerce/contracts/pim-articulo-origen-v1.md`. Diseño aprobado en [04-internal-sources.md](../product/pim/discovery/04-internal-sources.md).
+
+### Ingestión de evidencias ERP (2B.2B.1)
+
+`dw-pim-evidence` (`dw_catalog_sync.pim_evidence_cli`) es la primera etapa del pipeline de enriquecimiento: copia las evidencias ERP de las proyecciones a `pim_evidence`. No extrae atributos, no infiere, no usa IA y no acepta enriquecimiento.
+
+- **Fuente.** Solo `dw.v_pim_articulo_origen_official_v1` (predeterminada) o `..._preview_v1` (PREVIEW, solo en `development`/`test` con la misma validación de destino local que el sincronizador). Lectura en `REPEATABLE READ READ ONLY`.
+- **Validación previa.** Antes de escribir se valida el contrato completo: tipos de columna, estados del maestro, `source_row_count`, mes único, coherencia de `field_states` con las observaciones, forma de las observaciones, ausencia de duplicados y de filas de origen repetidas. Cualquier incumplimiento aborta sin escribir. `--expect-count` y `--expect-sha256` fijan el corte revisado.
+- **Conciliación.** Cada `prod_cod` se concilia por igualdad exacta con `product.erp_code`, sin normalizar ceros iniciales. Los códigos sin `Product` se informan (`reconciliation.unknown`, con muestra) y se omiten; nunca se crea un `Product`. Los artículos `BLOCKED` se ingieren igual que los `READY`.
+- **Evidencias.** Por cada SKU se generan una `erp_observation` por observación del maestro (`source_kind` ERP, locator `articulo_maestro:<fichero>:<fila>`) y una `sku_state` (`source_kind` DW, locator `sku:<código>`) con `master_state`, `source_row_count`, `field_states`, valores y observaciones, de modo que ausencias y conflictos quedan registrados. `method=IMPORT`, `source_ref=dw:pim-articulo-origen-v1`. Una procedencia incompleta se conserva con `provenance_complete=false` y no podrá aceptarse en etapas posteriores.
+- **Idempotencia.** La huella es el SHA-256 del JSON canónico sin `extracted_at` ni estado operativo, por lo que `catalog_status` no la altera. `pim_evidence` es inmutable: la escritura es `INSERT ... ON CONFLICT (fingerprint) DO NOTHING`, nunca `UPDATE`. Una repetición no crea duplicados y un nuevo corte añade solo evidencias nuevas. No se toca ningún dato maestro ni conocimiento PIM aceptado.
+- **Ejecución.** `--dry-run` es el valor predeterminado y no escribe. `--apply` exige confirmación explícita, toma un advisory lock y ejecuta todo en una única transacción (rollback íntegro ante cualquier error). El resumen JSON informa del origen (recuento, SHA-256 y desglose), la conciliación y las evidencias planificadas, nuevas y existentes.
+- **Rol de lectura.** El rol `jaspeart_pim_dw_reader` de mínimo privilegio (Analytics, `sql/dw/ecommerce/pim_articulo_origen_consumer_role.sql`) está aplicado en el DW local y es el usado por la ingestión: `DW_DATABASE_URL=postgresql://jaspeart_pim_dw_reader@localhost:5432/jaspeart`, sin contraseña en la URL (libpq la toma de `pgpass.conf`).
+
+Validación de solo lectura sobre el DW real (2026-12-11, sin escrituras): OFFICIAL 776 SKU (1 `BLOCKED`, 776 observaciones) y PREVIEW 907 SKU (40 `BLOCKED`, 908 observaciones), con 1552 y 1815 evidencias de huella única respectivamente.
+
+### Primera carga real en desarrollo (2026-12-11)
+
+Carga OFFICIAL en `jaspeart_ecommerce` (`--apply --mode OFFICIAL --expect-count 776 --expect-sha256 4d9afc6c…08fa`), precedida de un dry-run idéntico. Resultado: 776 SKU conocidos y 0 desconocidos; 1552 evidencias nuevas (776 `erp_observation` y 776 `sku_state`, 85 SKU con cero inicial), incluido el SKU `BLOCKED`. Una segunda ejecución produjo 0 inserciones y 1552 existentes. Los 907 `Product` y el resto de tablas permanecen idénticos (huella de contenido antes y después) y los 131 SKU `PROVISIONAL` no tienen evidencias. PREVIEW no se ha aplicado.
 
 [CLI y pruebas](../../integrations/dw_catalog_sync/README.md) · [Procedimiento histórico de primera carga](wave1-dev-load.md)
 

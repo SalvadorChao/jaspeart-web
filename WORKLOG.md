@@ -529,3 +529,42 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado:** Cerrado.
 - **Siguiente paso:** Implementar el consumidor PIM sobre las proyecciones contractuales.
 - **Commit resultante:** ver historial Git de la rama `feat/v1-catalog-integration`.
+
+---
+
+## Fase 2B.2B.1 · Ingestión de evidencias ERP
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Copilot (asistente de IA en Copilot SDK para VS Code); modelo NOT_VERIFIED.
+- **TX:** 2B.2B.1 · Ingestión de evidencias internas.
+- **Modo:** WRITE autorizado para la implementación, pruebas en PostgreSQL aislado, documentación y consultas de solo lectura sobre el DW real. Sin `git add`, commit ni push. Sin escrituras en el DW real ni en `jaspeart_ecommerce`.
+- **Commit base:** Web `e7af568`, Analytics `6a91e67`.
+- **Objetivo:** Primera etapa del pipeline de enriquecimiento: ingerir en `pim_evidence` las evidencias ERP de las proyecciones contractuales OFFICIAL y PREVIEW.
+- **Acciones relevantes:** Nuevos módulos `pim_origin.py` (extracción en `REPEATABLE READ READ ONLY` y validación del contrato), `pim_evidence.py` (generación e ingestión) y `pim_evidence_cli.py` (`dw-pim-evidence`) en `integrations/dw_catalog_sync`. Reutilizan la transacción, el lock y la validación de destino PREVIEW existentes. Script de rol de mínimo privilegio `jaspeart_pim_dw_reader` preparado en Analytics (`sql/dw/ecommerce/pim_articulo_origen_consumer_role.sql`), sin ejecutar. Documentación en `docs/architecture/dw-catalog-sync.md`, `integrations/dw_catalog_sync/README.md` y el contrato de Analytics.
+- **Decisiones de diseño (derivadas de lo aprobado):** una evidencia `erp_observation` por observación y una `sku_state` por SKU; huella SHA-256 sin `extracted_at` ni estado operativo; escritura `INSERT ... ON CONFLICT (fingerprint) DO NOTHING` porque `pim_evidence` es inmutable; conciliación por `product.erp_code` exacto; los códigos desconocidos se informan y se omiten sin crear `Product`; la procedencia incompleta se conserva con `provenance_complete=false`.
+- **Pruebas y evidencias:** 108 pruebas superadas (15 unitarias nuevas y las de integración, incluidas dry-run, idempotencia, rollback a mitad, conflictos y ausencias, BLOCKED, códigos desconocidos y ceros iniciales, preservación de datos existentes, fuentes inválidas, PREVIEW solo en entorno local y rol de mínimo privilegio) con PostgreSQL 17 desechable en el puerto 55432. DW real, solo lectura: OFFICIAL 776 SKU (775 READY, 1 BLOCKED, 776 observaciones, sha256 `4d9afc6c7fdc00f56938483fda9c43255b04653caedf3f37642e92da80ab08fa`, 1552 evidencias únicas) y PREVIEW 907 SKU (867 READY, 40 BLOCKED, 908 observaciones, sha256 `0ee56126eff183ac4d4f1be5ce57399b4dea026a6aa9679c6bd1df28731cf946`, 1815 evidencias únicas). 0 observaciones con procedencia incompleta.
+- **Resultados:** Etapa implementada y verificada. Pendiente solo la carga real, no autorizada en este encargo.
+- **Propuestas pendientes:** Aprobación específica para crear el rol `jaspeart_pim_dw_reader` y su contraseña en el DW real. Carga de evidencias en `jaspeart_ecommerce` y siguientes incrementos (extracción, resolución de atributos, aceptación).
+- **Bloqueos:** N/A. La instancia de pruebas se detuvo una vez por una interrupción de la herramienta y se reinició sin impacto.
+- **Estado:** Implementado, sin versionar.
+- **Siguiente paso:** Revisión, commit selectivo autorizado y primera ejecución real en dry-run contra `jaspeart_ecommerce`.
+- **Commit resultante:** N/A.
+
+---
+
+## Fase 2B.2B.1 · Puesta en servicio DEV: primera carga de evidencias OFFICIAL
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Copilot (asistente de IA en Copilot SDK para VS Code); modelo NOT_VERIFIED.
+- **TX:** 2B.2B.1 · Puesta en servicio en desarrollo.
+- **Modo:** WRITE autorizado únicamente para crear el rol `jaspeart_pim_dw_reader` en el DW local y persistir las evidencias OFFICIAL en `jaspeart_ecommerce`. Sin ejecutar PREVIEW en apply. Sin modificar tablas ni datos maestros.
+- **Commit base:** Web `e7af568` (implementación 2B.2B.1 aprobada y versionada en este mismo cierre), Analytics `6a91e67`.
+- **Objetivo:** Crear el rol de consumo, validarlo y cargar por primera vez las evidencias ERP de los 776 SKU aprobados de Wave 1.
+- **Acciones relevantes:** Línea base de `jaspeart_ecommerce` (huella de contenido por tabla). Creación del rol con credencial aleatoria en `pgpass.conf`. Verificación de privilegios conectando como el rol. Dry-run OFFICIAL, `--apply` fijado con `--expect-count 776` y `--expect-sha256 4d9afc6c…08fa`, y repetición del apply. La ingestión usó el rol nuevo para el DW; la URL no contiene contraseña.
+- **Pruebas y evidencias:** Rol: lee las dos proyecciones (776 y 907) y es denegado en las otras 32 relaciones, sin DDL. Dry-run: 776 conocidos, 0 desconocidos, 1552 nuevas. Apply: 1552 nuevas (776 `erp_observation`, 776 `sku_state`). Repetición: 0 nuevas, 1552 existentes. Tras la carga, `pim_evidence` = 1552 filas con 1552 huellas distintas, `source_ref=dw:pim-articulo-origen-v1`, `method=IMPORT`, 2 evidencias por SKU, 776 SKU distintos (85 con cero inicial), todos `APPROVED` (775 READY y 1 BLOCKED). Los 131 `PROVISIONAL`: 0 evidencias. Los 907 `Product` y todas las demás tablas conservan idéntica huella de contenido y recuento; solo cambió `pim_evidence` (0 → 1552).
+- **Resultados:** Primera carga real completada e idempotente. Sin generación de conocimiento comercial ni reglas de extracción.
+- **Propuestas pendientes:** Siguientes incrementos del pipeline (extracción, resolución de atributos, aceptación). Cualquier carga de PREVIEW queda limitada a `development`/`test`.
+- **Bloqueos:** Un duplicado de `\r` en `pgpass.conf` por la escritura desde Python se detectó antes de usar el rol y se corrigió sin imprimir valores.
+- **Estado:** Cerrado. Roles y credenciales fuera del control de versiones.
+- **Siguiente paso:** Incremento de extracción/resolución sobre las evidencias cargadas.
+- **Commit resultante:** ver historial Git de la rama `feat/v1-catalog-integration`.
