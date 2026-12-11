@@ -360,3 +360,318 @@ def test_parallel_writer_is_rejected_before_taking_a_source_snapshot(migrated_da
         monkeypatch.setattr("dw_catalog_sync.main.extract_current_dw_catalog", unexpected_extract)
         with pytest.raises(CatalogError, match="Another catalog writer"):
             sync(cfg, "--apply")
+
+
+PIM_MIGRATION = MIGRATIONS / "20261211130000_pim_core" / "migration.sql"
+PIM_SEED = MIGRATIONS / "20261211130100_pim_dictionaries" / "migration.sql"
+
+
+def apply_pim_migrations(url):
+    with psycopg.connect(url, autocommit=True) as db:
+        db.execute(PIM_MIGRATION.read_text(encoding="utf-8"))
+        db.execute(PIM_SEED.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def pim_databases(migrated_databases):
+    apply_pim_migrations(migrated_databases.ecommerce_database_url)
+    return migrated_databases
+
+
+def add_pim_evidence(db, fingerprint="fixture"):
+    return db.execute("""
+        INSERT INTO pim_evidence (source_kind, source_ref, locator, extracted_at, method, literal, fingerprint)
+        VALUES ('MANUFACTURER', 'sample source', 'item', now(), 'IMPORT', '{"observed": true}', %s)
+        RETURNING id
+    """, (fingerprint,)).fetchone()[0]
+
+
+def add_pim_catalog(db):
+    brand = db.execute("INSERT INTO brand (name) VALUES ('One') RETURNING id").fetchone()[0]
+    other_brand = db.execute("INSERT INTO brand (name) VALUES ('Two') RETURNING id").fetchone()[0]
+    product = db.execute("""
+        INSERT INTO product (erp_code, erp_name, brand_id, commercial_status, catalog_status, quality_reason)
+        VALUES ('00001', 'Fixture', %s, 'PROVISIONAL', 'BLOCKED', 'PRICE_WEB_MISSING') RETURNING id
+    """, (brand,)).fetchone()[0]
+    evidence = add_pim_evidence(db)
+    root, child, unrelated = (
+        db.execute("""
+            INSERT INTO product_range (brand_id, code, name, evidence_id)
+            VALUES (%s, %s, %s, %s) RETURNING id
+        """, (b, code, code, evidence)).fetchone()[0]
+        for b, code in ((brand, "root"), (brand, "child"), (other_brand, "other"))
+    )
+    db.execute("UPDATE product_range SET parent_id = %s WHERE id = %s", (root, child))
+    presentation = db.execute("""
+        INSERT INTO range_presentation (range_id, code, name, evidence_id)
+        VALUES (%s, 'tube', 'Tube', %s) RETURNING id
+    """, (child, evidence)).fetchone()[0]
+    color = db.execute("""
+        INSERT INTO range_color (range_id, code, name, manufacturer_code, evidence_id)
+        VALUES (%s, 'red', 'Red', '708', %s) RETURNING id
+    """, (child, evidence)).fetchone()[0]
+    return brand, other_brand, product, evidence, root, child, unrelated, presentation, color
+
+
+def assert_rejected(db, error, statement, params=()):
+    with pytest.raises(error), db.transaction():
+        db.execute(statement, params)
+
+
+def test_pim_preserves_previous_schema_and_sync_respects_enrichment(migrated_databases):
+    cfg = migrated_databases
+    with psycopg.connect(cfg.dw_database_url) as dw:
+        add_product(dw, "000A")
+    sync(cfg, "--apply")
+    with psycopg.connect(cfg.ecommerce_database_url) as db:
+        product, brand = db.execute("""
+            UPDATE product SET commerce_name = 'Manual', slug = 'catalog-product', short_description = 'Text'
+            WHERE erp_code = '000A' RETURNING id, brand_id
+        """).fetchone()
+        db.execute("INSERT INTO product_image (product_id, storage_key) VALUES (%s, 'existing')", (product,))
+        db.execute("CREATE TABLE product_before AS SELECT * FROM product")
+        db.execute("CREATE TABLE image_before AS SELECT * FROM product_image")
+
+    apply_pim_migrations(cfg.ecommerce_database_url)
+    with psycopg.connect(cfg.ecommerce_database_url) as db:
+        assert db.execute("""
+            SELECT to_jsonb(p) @> to_jsonb(previous) FROM product p JOIN product_before previous USING (id)
+        """).fetchone() == (True,)
+        assert db.execute("""
+            SELECT to_jsonb(i) = to_jsonb(previous) FROM product_image i JOIN image_before previous USING (id)
+        """).fetchone() == (True,)
+        evidence = add_pim_evidence(db)
+        product_range = db.execute("""
+            INSERT INTO product_range (brand_id, code, name, evidence_id)
+            VALUES (%s, 'series', 'Series', %s) RETURNING id
+        """, (brand, evidence)).fetchone()[0]
+        db.execute("""
+            UPDATE product SET range_id = %s, membership_evidence_id = %s,
+                product_type_id = (SELECT id FROM product_type WHERE code = 'OIL_PAINT'),
+                product_type_evidence_id = %s, sale_form = 'INDIVIDUAL', sale_form_evidence_id = %s
+            WHERE id = %s
+        """, (product_range, evidence, evidence, evidence, product))
+        attr = db.execute("""
+            INSERT INTO attribute_value (definition_id, kind, state, range_id, sale_scope, evidence_id, decimal_value)
+            SELECT id, kind, 'VALUE', %s, 'INDIVIDUAL', %s, 37 FROM attribute_definition WHERE code = 'volume'
+            RETURNING id
+        """, (product_range, evidence)).fetchone()[0]
+
+    with psycopg.connect(cfg.dw_database_url) as dw:
+        dw.execute("""UPDATE dw.fixture SET descripcion = 'ERP change', marca_nombre = 'Other ERP brand',
+            catalog_status = 'BLOCKED', quality_reason = 'PRICE_WEB_MISSING', precio_web = NULL WHERE prod_cod = '000A'""")
+    sync(cfg, "--apply")
+    result = sync(cfg, "--apply")
+    assert result["sync"]["product"]["unchanged"] == 1
+    with psycopg.connect(cfg.ecommerce_database_url) as db:
+        assert db.execute("""
+            SELECT p.id, p.erp_code, p.erp_name, p.commerce_name, p.catalog_status::text,
+                   p.is_published, p.range_id, p.membership_evidence_id, p.sale_form::text, b.name
+            FROM product p JOIN brand b ON b.id = p.brand_id WHERE erp_code = '000A'
+        """).fetchone() == (
+            product, "000A", "ERP change", "Manual", "BLOCKED", False, product_range, evidence,
+            "INDIVIDUAL", "Other ERP brand",
+        )
+        assert db.execute("SELECT id, decimal_value, evidence_id FROM attribute_value").fetchall() == [
+            (attr, Decimal("37"), evidence)
+        ]
+        assert db.execute("SELECT count(*) FROM product_image").fetchone() == (1,)
+
+
+def test_pim_seed_and_natural_keys_are_idempotent(pim_databases):
+    url = pim_databases.ecommerce_database_url
+    with psycopg.connect(url, autocommit=True) as db:
+        snapshots = {}
+        for table in ("product_type", "technique", "color_family", "attribute_definition",
+                      "attribute_option", "product_type_attribute"):
+            snapshots[table] = db.execute(
+                f"SELECT to_jsonb(t) FROM {table} t ORDER BY to_jsonb(t)"
+            ).fetchall()
+            assert snapshots[table]
+        db.execute(PIM_SEED.read_text(encoding="utf-8"))
+        for table, rows in snapshots.items():
+            assert db.execute(f"SELECT to_jsonb(t) FROM {table} t ORDER BY to_jsonb(t)").fetchall() == rows
+        assert db.execute("""
+            SELECT count(*) FROM product_type WHERE code IN ('PENCIL', 'PAINTING_SUPPORT', 'DRAWING_MARKER')
+        """).fetchone() == (3,)
+        assert db.execute("""
+            SELECT kind::text, magnitude, canonical_unit FROM attribute_definition WHERE code = 'stroke_width'
+        """).fetchone() == ("NUMERIC_INTERVAL", "LENGTH", "mm")
+        assert db.execute("SELECT count(*) FROM product").fetchone() == (0,)
+
+    with psycopg.connect(url) as db:
+        _, _, product, evidence, _, _, _, _, _ = add_pim_catalog(db)
+        evidence_copy = """
+            INSERT INTO pim_evidence (source_kind, source_ref, locator, extracted_at, method, literal, fingerprint)
+            SELECT source_kind, source_ref, locator, now(), method, literal, fingerprint FROM pim_evidence
+            WHERE id = %s ON CONFLICT (fingerprint) DO NOTHING
+        """
+        attr_upsert = """
+            INSERT INTO attribute_value (definition_id, kind, state, product_id, sale_scope, evidence_id, text_value)
+            SELECT id, kind, 'VALUE', %s, 'INDIVIDUAL', %s, '0/2' FROM attribute_definition WHERE code = 'brush_size'
+            ON CONFLICT (product_id, definition_id) WHERE product_id IS NOT NULL
+            DO UPDATE SET text_value = EXCLUDED.text_value RETURNING id
+        """
+        db.execute(evidence_copy, (evidence,))
+        first = db.execute(attr_upsert, (product, evidence)).fetchone()
+        db.execute(evidence_copy, (evidence,))
+        assert db.execute(attr_upsert, (product, evidence)).fetchone() == first
+        assert db.execute("SELECT count(*) FROM attribute_value").fetchone() == (1,)
+        assert db.execute("SELECT count(*) FROM pim_evidence").fetchone() == (1,)
+        assert db.execute("SELECT commercial_status::text, catalog_status::text, is_published FROM product").fetchone() == (
+            "PROVISIONAL", "BLOCKED", False,
+        )
+
+
+def test_pim_membership_and_color_constraints(pim_databases):
+    with psycopg.connect(pim_databases.ecommerce_database_url) as db:
+        _, _, product, evidence, root, child, other, presentation, color = add_pim_catalog(db)
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation,
+                        "UPDATE product_range SET parent_id = %s WHERE id = %s", (other, child))
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "UPDATE product_range SET parent_id = %s WHERE id = %s", (child, root))
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "UPDATE product_range SET parent_id = id WHERE id = %s", (root,))
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "UPDATE product_range SET brand_id = (SELECT brand_id FROM product_range WHERE id = %s) WHERE id = %s",
+                        (other, child))
+        assert_rejected(db, psycopg.errors.CheckViolation, """
+            UPDATE product SET range_id = %s, membership_evidence_id = %s WHERE id = %s
+        """, (other, evidence, product))
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "UPDATE product SET range_presentation_id = %s WHERE id = %s", (presentation, product))
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation, """
+            UPDATE product SET range_id = %s, range_presentation_id = %s, membership_evidence_id = %s WHERE id = %s
+        """, (root, presentation, evidence, product))
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation, """
+            UPDATE product SET range_id = %s, range_color_id = %s, membership_evidence_id = %s WHERE id = %s
+        """, (root, color, evidence, product))
+
+        primary = db.execute("SELECT id FROM color_family WHERE code = 'RED'").fetchone()[0]
+        secondary = db.execute("SELECT id FROM color_family WHERE code = 'PINK'").fetchone()[0]
+        direct = """
+            INSERT INTO color_classification (product_id, primary_family_id, evidence_id)
+            VALUES (%s, %s, %s) RETURNING id
+        """
+        classification = db.execute(direct, (product, primary, evidence)).fetchone()[0]
+        link_secondary = """
+            INSERT INTO color_classification_secondary (classification_id, primary_family_id, family_id, evidence_id)
+            VALUES (%s, %s, %s, %s)
+        """
+        assert_rejected(db, psycopg.errors.CheckViolation, link_secondary, (classification, primary, primary, evidence))
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation, link_secondary,
+                        (classification, secondary, primary, evidence))
+        db.execute(link_secondary, (classification, primary, secondary, evidence))
+        assert_rejected(db, psycopg.errors.UniqueViolation, link_secondary, (classification, primary, secondary, evidence))
+
+        set_membership = """
+            UPDATE product SET range_id = %s, range_presentation_id = %s, range_color_id = %s,
+                membership_evidence_id = %s WHERE id = %s
+        """
+        assert_rejected(db, psycopg.errors.CheckViolation, set_membership, (child, presentation, color, evidence, product))
+        db.execute("DELETE FROM color_classification WHERE id = %s", (classification,))
+        db.execute(set_membership, (child, presentation, color, evidence, product))
+        assert_rejected(db, psycopg.errors.CheckViolation, direct, (product, primary, evidence))
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation, "DELETE FROM range_color WHERE id = %s", (color,))
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "INSERT INTO technique_assignment (sale_scope, evidence_id) VALUES ('BOTH', %s)", (evidence,))
+        assignment = db.execute("""
+            INSERT INTO technique_assignment (product_id, sale_scope, evidence_id)
+            VALUES (%s, 'BOTH', %s) RETURNING id
+        """, (product, evidence)).fetchone()[0]
+        assert db.execute("""
+            SELECT count(*) FROM technique_assignment_member WHERE assignment_id = %s
+        """, (assignment,)).fetchone() == (0,)
+
+
+def test_pim_typed_values_reject_wrong_shapes_and_options(pim_databases):
+    with psycopg.connect(pim_databases.ecommerce_database_url) as db:
+        _, _, product, evidence, _, child, _, presentation, color = add_pim_catalog(db)
+        insert_stroke = """
+            INSERT INTO attribute_value (definition_id, kind, state, product_id, sale_scope, evidence_id, min_value, max_value)
+            SELECT id, kind, 'VALUE', %s, 'INDIVIDUAL', %s, %s, %s
+            FROM attribute_definition WHERE code = 'stroke_width' RETURNING id
+        """
+        for low, high in ((2, 1), (None, 1), (1, "NaN")):
+            assert_rejected(db, psycopg.errors.CheckViolation, insert_stroke, (product, evidence, low, high))
+        stroke = db.execute(insert_stroke, (product, evidence, Decimal("0.20"), Decimal("0.20"))).fetchone()[0]
+        assert_rejected(db, psycopg.errors.UniqueViolation, insert_stroke, (product, evidence, 0, 1))
+        assert_rejected(db, psycopg.errors.CheckViolation, """
+            UPDATE attribute_definition SET canonical_unit = 'cm' WHERE code = 'stroke_width'
+        """)
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "UPDATE attribute_value SET state = 'UNKNOWN_EXCEPTION' WHERE id = %s", (stroke,))
+        db.execute("""
+            UPDATE attribute_value SET state = 'UNKNOWN_EXCEPTION', min_value = NULL, max_value = NULL WHERE id = %s
+        """, (stroke,))
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "UPDATE attribute_value SET range_id = %s WHERE id = %s", (child, stroke))
+        assert_rejected(db, psycopg.errors.CheckViolation,
+                        "UPDATE attribute_value SET product_id = NULL WHERE id = %s", (stroke,))
+
+        other_option = db.execute("SELECT id FROM attribute_option WHERE code = 'OPAQUE'").fetchone()[0]
+        insert_finish = """
+            INSERT INTO attribute_value (definition_id, kind, state, color_id, sale_scope, evidence_id, option_id)
+            SELECT id, kind, 'VALUE', %s, 'INDIVIDUAL', %s, %s FROM attribute_definition WHERE code = 'finish'
+        """
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation, insert_finish, (color, evidence, other_option))
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation, """
+            INSERT INTO attribute_value (definition_id, kind, state, presentation_id, sale_scope, evidence_id, text_value)
+            SELECT id, 'TEXT', 'VALUE', %s, 'INDIVIDUAL', %s, '0.2' FROM attribute_definition WHERE code = 'stroke_width'
+        """, (presentation, evidence))
+        assert_rejected(db, psycopg.errors.CheckViolation, """
+            INSERT INTO attribute_value (definition_id, kind, state, range_id, sale_scope, evidence_id, text_items)
+            SELECT id, kind, 'VALUE', %s, 'INDIVIDUAL', %s, ARRAY['PR101', NULL]
+            FROM attribute_definition WHERE code = 'pigments'
+        """, (child, evidence))
+        binder_value, binder_definition = db.execute("""
+            INSERT INTO attribute_value (definition_id, kind, state, presentation_id, sale_scope, evidence_id)
+            SELECT id, kind, 'VALUE', %s, 'INDIVIDUAL', %s FROM attribute_definition WHERE code = 'binder'
+            RETURNING id, definition_id
+        """, (presentation, evidence)).fetchone()
+        good_option = db.execute("SELECT id FROM attribute_option WHERE definition_id = %s LIMIT 1",
+                                 (binder_definition,)).fetchone()[0]
+        member_insert = "INSERT INTO attribute_value_option (value_id, definition_id, option_id) VALUES (%s, %s, %s)"
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation, member_insert, (binder_value, binder_definition, other_option))
+        db.execute(member_insert, (binder_value, binder_definition, good_option))
+        assert_rejected(db, psycopg.errors.UniqueViolation, member_insert, (binder_value, binder_definition, good_option))
+        assert_rejected(db, psycopg.errors.ForeignKeyViolation,
+                        "UPDATE attribute_value SET state = 'NOT_APPLICABLE' WHERE id = %s", (binder_value,))
+
+
+def test_pim_failed_write_rolls_back_the_batch(pim_databases):
+    with psycopg.connect(pim_databases.ecommerce_database_url) as db:
+        _, _, product, _, _, _, _, _, _ = add_pim_catalog(db)
+        with pytest.raises(psycopg.errors.CheckViolation), db.transaction():
+            evidence = add_pim_evidence(db, "failed-batch")
+            db.execute("UPDATE product SET sale_form = 'SET', sale_form_evidence_id = %s WHERE id = %s",
+                       (evidence, product))
+            db.execute("""
+                INSERT INTO attribute_value (definition_id, kind, state, product_id, sale_scope, evidence_id, decimal_value)
+                SELECT id, kind, 'VALUE', %s, 'SET', %s, 'NaN' FROM attribute_definition WHERE code = 'volume'
+            """, (product, evidence))
+        assert db.execute("SELECT count(*) FROM pim_evidence WHERE fingerprint = 'failed-batch'").fetchone() == (0,)
+        assert db.execute("SELECT sale_form FROM product WHERE id = %s", (product,)).fetchone() == (None,)
+        assert db.execute("SELECT count(*) FROM attribute_value").fetchone() == (0,)
+
+
+def test_pim_failed_migration_rolls_back_ddl(migrated_databases):
+    with psycopg.connect(migrated_databases.ecommerce_database_url, autocommit=True) as db:
+        original_id = db.execute("""
+            INSERT INTO product (erp_code, erp_name) VALUES ('00001', 'Original') RETURNING id
+        """).fetchone()[0]
+        db.execute("CREATE TABLE pim_evidence (legacy_marker text)")
+        with pytest.raises(psycopg.errors.DuplicateTable):
+            db.execute(PIM_MIGRATION.read_text(encoding="utf-8"))
+        db.execute("ROLLBACK")
+
+        assert db.execute("SELECT id, erp_name FROM product WHERE erp_code = '00001'").fetchone() == (
+            original_id, "Original",
+        )
+        assert db.execute("SELECT to_regtype('public.sale_form'), to_regclass('public.product_range')").fetchone() == (
+            None, None,
+        )
+        assert db.execute("""
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'product' AND column_name = 'range_id'
+        """).fetchone() == (0,)

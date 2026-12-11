@@ -4,6 +4,88 @@ Procedimiento histórico de la carga completada en Fase 1C. Los comandos corresp
 
 El preflight de Fase 1B verificó en solo lectura el snapshot de **776 aprobados de Wave 1**, **4 UUID reutilizables** y **92 residuos DEV** sin datos que proteger. Las huellas de abajo corresponden a ese snapshot. Si difieren, detener la secuencia y revisar el cambio de alcance antes de aplicar.
 
+## Conexión PostgreSQL local de solo lectura
+
+Procedimiento vigente para el preflight de Ecommerce desde la raíz de `jaspeart-web` en Windows. Usar `.env` para identificar el destino y el rol de `DATABASE_URL`. La credencial vigente se obtiene de `%APPDATA%\postgresql\pgpass.conf`. En el preflight, la entrada válida correspondía a la base de mantenimiento `postgres`, con el mismo rol y puerto de la instancia local. Libpq busca también por nombre de base, por lo que apuntar a ese fichero mediante `PGPASSFILE` no selecciona esa entrada para `jaspeart_ecommerce`.
+
+El ejemplo utiliza `psycopg` del entorno del sincronizador. Selecciona la entrada local por rol y puerto, da prioridad a una entrada específica de Ecommerce si existe y usa la de mantenimiento como alternativa. Pasa la credencial en memoria al proceso que conecta. Mantener `.env` y `pgpass.conf` fuera del control de versiones y fuera de la salida de herramientas. Si la entrada falta, es ambigua o el servidor rechaza la autenticación, comunicar el motivo sin volcar valores ni cambiar el fichero o PostgreSQL.
+
+```powershell
+@'
+import os
+import re
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import psycopg
+
+dotenv = Path(".env").read_text(encoding="utf-8-sig")
+entry = re.search(r"(?m)^\s*DATABASE_URL\s*=\s*([^\r\n]+)", dotenv)
+if entry is None:
+    raise SystemExit("Falta DATABASE_URL en la configuración local")
+
+target = urlsplit(entry[1].strip().strip('"').strip("'"))
+local_hosts = {"127.0.0.1", "localhost", "::1"}
+database = "jaspeart_ecommerce"
+if (
+    target.hostname not in local_hosts
+    or (target.port or 5432) != 5432
+    or target.path != "/" + database
+    or not target.username
+):
+    raise SystemExit("DATABASE_URL no identifica el destino Ecommerce local")
+
+role = unquote(target.username)
+passfile = Path(os.environ["APPDATA"]) / "postgresql" / "pgpass.conf"
+matches = {database: [], "postgres": []}
+try:
+    lines = passfile.read_text(encoding="utf-8-sig").splitlines()
+except OSError:
+    raise SystemExit("No se pudo leer el fichero local de PostgreSQL") from None
+
+for line in lines:
+    if not line.strip() or line.lstrip().startswith("#"):
+        continue
+    fields = re.split(r"(?<!\\):", line, maxsplit=4)
+    if len(fields) != 5:
+        continue
+    host, port, db, user, secret = fields
+    if host in local_hosts and port == "5432" and db in matches and user == role:
+        matches[db].append(re.sub(r"\\(.)", r"\1", secret))
+
+secrets = set(matches[database] or matches["postgres"])
+if len(secrets) != 1 or "" in secrets:
+    raise SystemExit("Falta una entrada local inequívoca para el rol Ecommerce")
+
+try:
+    conn = psycopg.connect(
+        host="127.0.0.1", hostaddr="127.0.0.1", port=5432, dbname=database,
+        user=role, password=secrets.pop(), connect_timeout=4,
+        options="-c default_transaction_read_only=on -c statement_timeout=10000",
+    )
+except psycopg.OperationalError as exc:
+    detail = str(exc).casefold()
+    reason = "autenticación rechazada" if "autent" in detail or "authentication" in detail else "fallo de conexión"
+    raise SystemExit(f"PostgreSQL local: {reason}") from None
+
+with conn:
+    conn.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+    target_check = conn.execute("""
+        SELECT current_database(), host(inet_server_addr()), inet_server_port(),
+               current_setting('default_transaction_read_only'),
+               current_setting('transaction_read_only'),
+               current_setting('transaction_isolation')
+    """).fetchone()
+    if target_check != (database, "127.0.0.1", 5432, "on", "on", "repeatable read"):
+        raise SystemExit("Destino o modo de transacción inesperado")
+    print("Conexión local de solo lectura verificada")
+    # Ejecutar aquí las consultas SELECT del preflight autorizado.
+    conn.rollback()
+'@ | python -B -X utf8 -
+```
+
+El [diseño físico del PIM](../product/pim/pim-physical-design.md#1-preflight-de-postgresql) registra el contraste de catálogo, esquema físico y migraciones. Los pasos de carga que siguen corresponden a la operación histórica de Wave 1.
+
 ## Conexiones y snapshot
 
 Cargar en memoria la credencial local verificada para la instancia. Las variables de la sesión mantienen Analytics y Ecommerce en bases separadas. Prisma solo usa la de Ecommerce. La sesión Analytics del sincronizador se abre en solo lectura.

@@ -41,6 +41,8 @@ model Brand {
   updatedAt     DateTime? @map("updated_at")
   products      Product[]
 
+  ranges ProductRange[]
+
   @@map("brand")
 }
 
@@ -67,36 +69,62 @@ model Subfamily {
 }
 
 model Product {
-  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  erpCode          String         @unique @map("erp_code")
-  erpName          String         @map("erp_name")
-  commerceName     String?        @map("commerce_name")
-  slug             String?        @unique
-  brandId          String?        @map("brand_id") @db.Uuid
-  familyId         String?        @map("family_id") @db.Uuid
-  subfamilyId      String?        @map("subfamily_id") @db.Uuid
-  shortDescription String?        @map("short_description") @db.Text
-  longDescription  String?        @map("long_description") @db.Text
-  sizeCode         String?        @map("size_code")
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  erpCode          String           @unique @map("erp_code")
+  erpName          String           @map("erp_name")
+  commerceName     String?          @map("commerce_name")
+  slug             String?          @unique
+  brandId          String?          @map("brand_id") @db.Uuid
+  familyId         String?          @map("family_id") @db.Uuid
+  subfamilyId      String?          @map("subfamily_id") @db.Uuid
+  shortDescription String?          @map("short_description") @db.Text
+  longDescription  String?          @map("long_description") @db.Text
+  sizeCode         String?          @map("size_code")
   format           String?
-  catalogStatus    CatalogStatus? @map("catalog_status")
-  qualityReason    String?        @map("quality_reason")
+  catalogStatus    CatalogStatus?   @map("catalog_status")
+  qualityReason    String?          @map("quality_reason")
   commercialStatus CommercialStatus @default(OUT_OF_SCOPE) @map("commercial_status")
-  isPublished      Boolean        @default(false) @map("is_published")
-  price            Decimal?       @db.Decimal(18, 4)
-  vatRate          Decimal?       @map("vat_rate") @db.Decimal(5, 2)
-  priceSyncedAt    DateTime?      @map("price_synced_at")
-  stockQuantity    Decimal?       @map("stock_quantity") @db.Decimal(14, 3)
-  stockStatus      StockStatus?   @map("stock_status")
-  stockSyncedAt    DateTime?      @map("stock_synced_at")
-  importedFromDwAt DateTime?      @map("imported_from_dw_at")
-  createdAt        DateTime?      @map("created_at")
-  updatedAt        DateTime?      @map("updated_at")
-  brand            Brand?         @relation(fields: [brandId], references: [id])
-  family           Family?        @relation(fields: [familyId], references: [id])
-  subfamily        Subfamily?     @relation(fields: [subfamilyId], references: [id])
-  images           ProductImage[] @relation("ProductImages")
+  isPublished      Boolean          @default(false) @map("is_published")
+  price            Decimal?         @db.Decimal(18, 4)
+  vatRate          Decimal?         @map("vat_rate") @db.Decimal(5, 2)
+  priceSyncedAt    DateTime?        @map("price_synced_at")
+  stockQuantity    Decimal?         @map("stock_quantity") @db.Decimal(14, 3)
+  stockStatus      StockStatus?     @map("stock_status")
+  stockSyncedAt    DateTime?        @map("stock_synced_at")
+  importedFromDwAt DateTime?        @map("imported_from_dw_at")
+  createdAt        DateTime?        @map("created_at")
+  updatedAt        DateTime?        @map("updated_at")
+  brand            Brand?           @relation(fields: [brandId], references: [id])
+  family           Family?          @relation(fields: [familyId], references: [id])
+  subfamily        Subfamily?       @relation(fields: [subfamilyId], references: [id])
+  images           ProductImage[]   @relation("ProductImages")
 
+  productTypeId          String?              @map("product_type_id") @db.Uuid
+  rangeId                String?              @map("range_id") @db.Uuid
+  rangePresentationId    String?              @map("range_presentation_id") @db.Uuid
+  rangeColorId           String?              @map("range_color_id") @db.Uuid
+  membershipEvidenceId   String?              @map("membership_evidence_id") @db.Uuid
+  productTypeEvidenceId  String?              @map("product_type_evidence_id") @db.Uuid
+  saleFormEvidenceId     String?              @map("sale_form_evidence_id") @db.Uuid
+  commerceNameEvidenceId String?              @map("commerce_name_evidence_id") @db.Uuid
+  saleForm               SaleForm?            @map("sale_form")
+  productType            ProductType?         @relation(fields: [productTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  range                  ProductRange?        @relation(fields: [rangeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rangePresentation      RangePresentation?   @relation(fields: [rangePresentationId, rangeId], references: [id, rangeId], onDelete: Restrict, onUpdate: Restrict)
+  rangeColor             RangeColor?          @relation(fields: [rangeColorId, rangeId], references: [id, rangeId], onDelete: Restrict, onUpdate: Restrict)
+  membershipEvidence     PimEvidence?         @relation("membership", fields: [membershipEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  productTypeEvidence    PimEvidence?         @relation("productType", fields: [productTypeEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  saleFormEvidence       PimEvidence?         @relation("saleForm", fields: [saleFormEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  commerceNameEvidence   PimEvidence?         @relation("commerceName", fields: [commerceNameEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  attributeValues        AttributeValue[]
+  colorClassification    ColorClassification?
+  techniqueAssignment    TechniqueAssignment?
+
+  @@index([rangeId])
+  @@index([rangePresentationId])
+  @@index([rangeColorId])
+  @@index([productTypeId])
+  @@index([brandId])
   @@map("product")
 }
 
@@ -113,4 +141,342 @@ model ProductImage {
   product         Product?  @relation("ProductImages", fields: [productId], references: [id])
 
   @@map("product_image")
+}
+
+enum SaleForm {
+  INDIVIDUAL
+  SET
+
+  @@map("sale_form")
+}
+
+enum SaleScope {
+  INDIVIDUAL
+  SET
+  BOTH
+
+  @@map("sale_scope")
+}
+
+enum AttributeKind {
+  TEXT
+  INTEGER
+  DECIMAL
+  BOOLEAN
+  ENUM_ONE
+  ENUM_MANY
+  TEXT_LIST
+  NUMERIC_INTERVAL
+
+  @@map("attribute_kind")
+}
+
+enum AttributeState {
+  VALUE
+  NOT_APPLICABLE
+  UNKNOWN_EXCEPTION
+
+  @@map("attribute_state")
+}
+
+enum ErpBasis {
+  SIZE_CODE
+  FORMAT
+
+  @@map("erp_basis")
+}
+
+enum PimEvidenceSource {
+  ERP
+  DW
+  ANALYTICS
+  MANUFACTURER
+  SUPPLIER
+  EDITORIAL
+
+  @@map("pim_evidence_source")
+}
+
+enum PimEvidenceMethod {
+  CODE
+  AI
+  IMPORT
+  MANUAL
+
+  @@map("pim_evidence_method")
+}
+
+model ProductRange {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  brandId               String               @map("brand_id") @db.Uuid
+  parentId              String?              @map("parent_id") @db.Uuid
+  code                  String
+  name                  String
+  evidenceId            String               @map("evidence_id") @db.Uuid
+  sharedDescription     String?              @map("shared_description") @db.Text
+  descriptionEvidenceId String?              @map("description_evidence_id") @db.Uuid
+  descriptionEvidence   PimEvidence?         @relation("RangeDescriptionEvidence", fields: [descriptionEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  brand                 Brand                @relation(fields: [brandId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  parent                ProductRange?        @relation("RangeHierarchy", fields: [parentId, brandId], references: [id, brandId], onDelete: Restrict, onUpdate: Restrict)
+  children              ProductRange[]       @relation("RangeHierarchy")
+  evidence              PimEvidence          @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  products              Product[]
+  presentations         RangePresentation[]
+  colors                RangeColor[]
+  attributeValues       AttributeValue[]
+  techniqueAssignment   TechniqueAssignment?
+
+  @@unique([brandId, code])
+  @@unique([id, brandId])
+  @@index([parentId])
+  @@map("product_range")
+}
+
+model RangePresentation {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rangeId               String           @map("range_id") @db.Uuid
+  code                  String
+  name                  String
+  evidenceId            String           @map("evidence_id") @db.Uuid
+  sharedDescription     String?          @map("shared_description") @db.Text
+  descriptionEvidenceId String?          @map("description_evidence_id") @db.Uuid
+  descriptionEvidence   PimEvidence?     @relation("PresentationDescriptionEvidence", fields: [descriptionEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  range                 ProductRange     @relation(fields: [rangeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence              PimEvidence      @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  products              Product[]
+  attributeValues       AttributeValue[]
+
+  @@unique([rangeId, code])
+  @@unique([id, rangeId])
+  @@map("range_presentation")
+}
+
+model RangeColor {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rangeId               String               @map("range_id") @db.Uuid
+  code                  String
+  name                  String
+  manufacturerCode      String?              @map("manufacturer_code")
+  evidenceId            String               @map("evidence_id") @db.Uuid
+  sharedDescription     String?              @map("shared_description") @db.Text
+  descriptionEvidenceId String?              @map("description_evidence_id") @db.Uuid
+  descriptionEvidence   PimEvidence?         @relation("ColorDescriptionEvidence", fields: [descriptionEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  range                 ProductRange         @relation(fields: [rangeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence              PimEvidence          @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  products              Product[]
+  attributeValues       AttributeValue[]
+  classification        ColorClassification?
+
+  @@unique([rangeId, code])
+  @@unique([id, rangeId])
+  @@index([rangeId, manufacturerCode])
+  @@map("range_color")
+}
+
+model ProductType {
+  id         String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code       String                 @unique
+  label      String
+  products   Product[]
+  attributes ProductTypeAttribute[]
+
+  @@map("product_type")
+}
+
+model Technique {
+  id          String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String                      @unique
+  label       String
+  assignments TechniqueAssignmentMember[]
+
+  @@map("technique")
+}
+
+model ColorFamily {
+  id                       String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                     String                         @unique
+  label                    String
+  primaryClassifications   ColorClassification[]
+  secondaryClassifications ColorClassificationSecondary[]
+
+  @@map("color_family")
+}
+
+model AttributeDefinition {
+  id            String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String                 @unique
+  label         String
+  kind          AttributeKind
+  magnitude     String?
+  canonicalUnit String?                @map("canonical_unit")
+  erpBasis      ErpBasis?              @map("erp_basis")
+  types         ProductTypeAttribute[]
+  options       AttributeOption[]
+  values        AttributeValue[]
+
+  @@unique([id, kind])
+  @@map("attribute_definition")
+}
+
+model ProductTypeAttribute {
+  productTypeId String              @map("product_type_id") @db.Uuid
+  definitionId  String              @map("definition_id") @db.Uuid
+  priority      Int                 @default(0)
+  productType   ProductType         @relation(fields: [productTypeId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  definition    AttributeDefinition @relation(fields: [definitionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([productTypeId, definitionId])
+  @@index([definitionId])
+  @@map("product_type_attribute")
+}
+
+model AttributeOption {
+  id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  definitionId String                 @map("definition_id") @db.Uuid
+  kind         AttributeKind
+  code         String
+  label        String
+  aliases      String[]               @default([])
+  definition   AttributeDefinition    @relation(fields: [definitionId, kind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  values       AttributeValue[]
+  members      AttributeValueOption[]
+
+  @@unique([definitionId, code])
+  @@unique([id, definitionId])
+  @@map("attribute_option")
+}
+
+model AttributeValue {
+  id             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  definitionId   String                 @map("definition_id") @db.Uuid
+  kind           AttributeKind
+  state          AttributeState
+  productId      String?                @map("product_id") @db.Uuid
+  rangeId        String?                @map("range_id") @db.Uuid
+  presentationId String?                @map("presentation_id") @db.Uuid
+  colorId        String?                @map("color_id") @db.Uuid
+  saleScope      SaleScope              @map("sale_scope")
+  evidenceId     String                 @map("evidence_id") @db.Uuid
+  contextHash    String?                @map("context_hash")
+  textValue      String?                @map("text_value")
+  intValue       Int?                   @map("int_value")
+  decimalValue   Decimal?               @map("decimal_value") @db.Decimal(18, 6)
+  booleanValue   Boolean?               @map("boolean_value")
+  optionId       String?                @map("option_id") @db.Uuid
+  textItems      String[]               @default([]) @map("text_items")
+  minValue       Decimal?               @map("min_value") @db.Decimal(18, 6)
+  maxValue       Decimal?               @map("max_value") @db.Decimal(18, 6)
+  definition     AttributeDefinition    @relation(fields: [definitionId, kind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  option         AttributeOption?       @relation(fields: [optionId, definitionId], references: [id, definitionId], onDelete: Restrict, onUpdate: Restrict)
+  product        Product?               @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  range          ProductRange?          @relation(fields: [rangeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  presentation   RangePresentation?     @relation(fields: [presentationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  color          RangeColor?            @relation(fields: [colorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence       PimEvidence            @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  options        AttributeValueOption[]
+
+  @@unique([id, definitionId, kind, state])
+  @@map("attribute_value")
+}
+
+model AttributeValueOption {
+  valueId      String          @map("value_id") @db.Uuid
+  definitionId String          @map("definition_id") @db.Uuid
+  optionId     String          @map("option_id") @db.Uuid
+  kind         AttributeKind   @default(ENUM_MANY)
+  state        AttributeState  @default(VALUE)
+  value        AttributeValue  @relation(fields: [valueId, definitionId, kind, state], references: [id, definitionId, kind, state], onDelete: Cascade, onUpdate: Restrict)
+  option       AttributeOption @relation(fields: [optionId, definitionId], references: [id, definitionId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([valueId, optionId])
+  @@index([optionId, definitionId])
+  @@map("attribute_value_option")
+}
+
+model ColorClassification {
+  id                String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId         String?                        @unique @map("product_id") @db.Uuid
+  rangeColorId      String?                        @unique @map("range_color_id") @db.Uuid
+  primaryFamilyId   String                         @map("primary_family_id") @db.Uuid
+  evidenceId        String                         @map("evidence_id") @db.Uuid
+  product           Product?                       @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rangeColor        RangeColor?                    @relation(fields: [rangeColorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  primaryFamily     ColorFamily                    @relation(fields: [primaryFamilyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence          PimEvidence                    @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  secondaryFamilies ColorClassificationSecondary[]
+
+  @@unique([id, primaryFamilyId])
+  @@index([primaryFamilyId])
+  @@map("color_classification")
+}
+
+model ColorClassificationSecondary {
+  classificationId String              @map("classification_id") @db.Uuid
+  primaryFamilyId  String              @map("primary_family_id") @db.Uuid
+  familyId         String              @map("family_id") @db.Uuid
+  evidenceId       String              @map("evidence_id") @db.Uuid
+  classification   ColorClassification @relation(fields: [classificationId, primaryFamilyId], references: [id, primaryFamilyId], onDelete: Cascade, onUpdate: Restrict)
+  family           ColorFamily         @relation(fields: [familyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence         PimEvidence         @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([classificationId, familyId])
+  @@index([familyId, classificationId])
+  @@map("color_classification_secondary")
+}
+
+model TechniqueAssignment {
+  id         String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId  String?                     @unique @map("product_id") @db.Uuid
+  rangeId    String?                     @unique @map("range_id") @db.Uuid
+  saleScope  SaleScope                   @map("sale_scope")
+  evidenceId String                      @map("evidence_id") @db.Uuid
+  product    Product?                    @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  range      ProductRange?               @relation(fields: [rangeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence   PimEvidence                 @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  members    TechniqueAssignmentMember[]
+
+  @@map("technique_assignment")
+}
+
+model TechniqueAssignmentMember {
+  assignmentId String              @map("assignment_id") @db.Uuid
+  techniqueId  String              @map("technique_id") @db.Uuid
+  evidenceId   String              @map("evidence_id") @db.Uuid
+  assignment   TechniqueAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  technique    Technique           @relation(fields: [techniqueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence     PimEvidence         @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([assignmentId, techniqueId])
+  @@index([techniqueId, assignmentId])
+  @@map("technique_assignment_member")
+}
+
+model PimEvidence {
+  id                       String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceKind               PimEvidenceSource              @map("source_kind")
+  sourceRef                String                         @map("source_ref")
+  locator                  String
+  sourceVersion            String?                        @map("source_version")
+  sourceHash               String?                        @map("source_hash")
+  extractedAt              DateTime                       @map("extracted_at") @db.Timestamptz(3)
+  method                   PimEvidenceMethod
+  literal                  Json                           @db.JsonB
+  fingerprint              String                         @unique
+  ranges                   ProductRange[]
+  presentations            RangePresentation[]
+  colors                   RangeColor[]
+  rangeDescriptions        ProductRange[]                 @relation("RangeDescriptionEvidence")
+  presentationDescriptions RangePresentation[]            @relation("PresentationDescriptionEvidence")
+  colorDescriptions        RangeColor[]                   @relation("ColorDescriptionEvidence")
+  attributeValues          AttributeValue[]
+  colorClassifications     ColorClassification[]
+  secondaryColorFamilies   ColorClassificationSecondary[]
+  techniqueAssignments     TechniqueAssignment[]
+  techniqueMembers         TechniqueAssignmentMember[]
+  productsByMembership     Product[]                      @relation("membership")
+  productsByProductType    Product[]                      @relation("productType")
+  productsBySaleForm       Product[]                      @relation("saleForm")
+  productsByCommerceName   Product[]                      @relation("commerceName")
+
+  @@map("pim_evidence")
 }

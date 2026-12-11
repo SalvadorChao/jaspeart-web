@@ -38,3 +38,4 @@ Acuerdo de trabajo para todos los agentes (y personas) que trabajan en este repo
 ### Inicio de sesión
 
 - Leer este archivo y las entradas recientes o relacionadas con la tarea activa en [WORKLOG.md](./WORKLOG.md). No cargar todo el historial si no es necesario.
+- Para consultas autorizadas a PostgreSQL local, seguir [Conexión PostgreSQL local de solo lectura](./docs/architecture/wave1-dev-load.md#conexión-postgresql-local-de-solo-lectura). La configuración identifica el destino y el rol. La credencial se obtiene en memoria desde el fichero local de PostgreSQL, sin imprimirla.

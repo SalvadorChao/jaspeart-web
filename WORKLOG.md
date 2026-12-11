@@ -373,3 +373,84 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado:** Cierre documental autorizado.
 - **Siguiente paso:** Revisar la alineación del contrato DW y continuar el cierre lógico del PIM por separado.
 - **Commit resultante:** El commit que contiene esta entrada.
+
+---
+
+## Cierre del diseño lógico y físico del PIM v0.8
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.2 Sol.
+- **TX:** Fase 2B · Cierre lógico y físico del PIM.
+- **Modo:** WRITE autorizado para documentación. El preflight previo se realizó en READ ONLY.
+- **Commit base:** `14f42f9376c14af27a1b2910ff97f7729a45b648`, rama `feat/v1-catalog-integration`.
+- **Objetivo:** Persistir el diseño aprobado y el acceso local validado, y preparar la implementación incremental.
+- **Acciones relevantes:** [Diseño lógico y físico](docs/product/pim/pim-physical-design.md) consolidado con el preflight, intervalo numérico definido por magnitud y unidad, y aceptación por impacto con operaciones cerradas. [Procedimiento local de solo lectura](docs/architecture/wave1-dev-load.md#conexión-postgresql-local-de-solo-lectura) referenciado desde `AGENTS.md`.
+- **Decisiones aprobadas:** `pim-modelv0.8.md` como referencia funcional. ERP como maestro de origen. Las discrepancias de los pinceles 296 y demás datos maestros se resuelven en ERP y llegan a Ecommerce por DW.
+- **Pruebas y evidencias:** Preflight local de PostgreSQL 17.7 en `REPEATABLE READ READ ONLY`, con `transaction_read_only=on` y `ROLLBACK`. Coinciden cinco tablas y 50 columnas con Prisma. Las tres migraciones tienen checksum coincidente. Se validaron 11 índices, cuatro FK y dos controles de calidad y publicación.
+- **Resultados:** 907 SKU y códigos exactos del corte, 776 APPROVED, 131 PROVISIONAL, 867 READY, 40 BLOCKED, cero publicados, cero imágenes y cero relaciones huérfanas. Los 849 del CSV coinciden con la base en los campos comprobados.
+- **Propuestas pendientes:** N/A para el cierre documental.
+- **Bloqueos:** N/A para el cierre documental.
+- **Estado:** Diseño aprobado y documentado. Implementación pendiente de autorización.
+- **Siguiente paso:** Iniciar el incremento aditivo y probarlo en una instancia desechable cuando se autorice.
+- **Commit resultante:** N/A.
+
+---
+
+## Fase 2B.1 · Núcleo PIM
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.2 Sol.
+- **TX:** Fase 2B.1.
+- **Modo:** WRITE autorizado para código, migraciones y pruebas. Base principal consultada en READ ONLY. Aplicación solo en PostgreSQL desechable y aislado.
+- **Commit base:** `14f42f9376c14af27a1b2910ff97f7729a45b648`, rama `feat/v1-catalog-integration`.
+- **Objetivo:** Implementar el núcleo relacional del PIM conforme al [modelo v0.8](docs/product/pim/pim-modelv0.8.md) y al [diseño físico](docs/product/pim/pim-physical-design.md).
+- **Acciones relevantes:** [Migración de núcleo](prisma/migrations/20261211130000_pim_core/migration.sql) con gamas, presentaciones, colores, diccionarios, valores tipados, técnicas, clasificación cromática y evidencia. [Migración de semillas](prisma/migrations/20261211130100_pim_dictionaries/migration.sql) reejecutable por claves naturales, sin asignar referencias del catálogo.
+- **Decisiones aprobadas:** Se conserva `brand_id` como única marca efectiva. PIM solo acepta pertenencias nuevas coherentes con el ERP. Si el ERP corrige una marca, el sincronizador puede actualizarla y conservar la pertenencia almacenada y su evidencia para su posterior reconciliación efectiva.
+- **Desviaciones justificadas:** `AttributeOption.kind` permite una FK compuesta y un `CHECK` que restringen las opciones a definiciones enumeradas. El registro de incidencias de origen queda para el incremento que implemente su tratamiento. Los datos se corrigen en ERP y llegan por DW.
+- **Pruebas y evidencias:** 77 pruebas de pytest, 6 nuevas. Cubren reejecución, preservación de enriquecimiento tras sincronizar, integridad de gamas y clasificaciones, valores inválidos y rollback de datos y de DDL. Prisma validate, lint, comprobación TypeScript y build completados.
+- **Resultados:** Las cinco migraciones se validaron desde cero y desde una copia aislada del esquema anterior. La comparación verificó las filas y columnas previas de las cinco tablas de catálogo, incluidos los 907 SKU, UUID y códigos. Prisma no detectó deriva en ninguna de las dos bases desechables. No se aplicaron migraciones en `jaspeart_ecommerce`.
+- **Propuestas pendientes:** Incluir reconciliación de pertenencias y pruebas de concurrencia de escritores con la futura resolución y aceptación por impacto.
+- **Bloqueos:** N/A.
+- **Estado:** Fase 2B.1 implementada y validada en PostgreSQL aislado.
+- **Siguiente paso:** Revisar el incremento antes de aplicarlo a la base principal o avanzar a la siguiente fase.
+- **Commit resultante:** N/A.
+
+---
+
+## Puesta en servicio DEV de 2B.1 · Verificación detenida
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.2 Sol.
+- **TX:** Fase 2B.1 · Puesta en servicio DEV.
+- **Modo:** WRITE autorizado para las dos migraciones sobre `jaspeart_ecommerce`, documentación y publicación selectiva condicionada a la verificación.
+- **Commit base:** `14f42f9376c14af27a1b2910ff97f7729a45b648`, rama `feat/v1-catalog-integration`. La punta remota coincidía al inicio.
+- **Objetivo:** Respaldar el catálogo y aplicar el núcleo PIM aprobado, conservando los datos previos.
+- **Acciones relevantes:** Se obtuvo un snapshot local de solo lectura bajo el bloqueo del escritor DW. Se creó una copia custom fuera del repositorio y se leyó completa con `pg_restore`. Prisma aplicó `20261211130000_pim_core` y `20261211130100_pim_dictionaries`.
+- **Copia:** `../jaspeart-local-backups/jaspeart_ecommerce-pre-pim-2b1-20261211-131648.dump`, 55.190 bytes. SHA-256 `5e6d395c7dd1d5201e82d5d64fdc8107c9e04fb927ae9e5ea47a292b25c9f00f`.
+- **Pruebas y evidencias:** Tras aplicar, coincidieron todas las filas y columnas previas de las cinco tablas de catálogo, incluidos 907 SKU, UUID, códigos y estados. Se verificaron el historial y los checksums, el inventario de tablas, la conservación de restricciones e índices anteriores y la presencia y validez de las garantías físicas nuevas.
+- **Incidencia:** El verificador se detuvo en `product_type_attribute` al encontrar 137 asociaciones frente a una expectativa manual de 138. El recuento estático del SQL de semillas confirma 137 pares únicos. El grupo específico de `ART_PAPER` tiene siete atributos. La comprobación usaba una expectativa errónea.
+- **Resultados:** Las dos migraciones quedaron aplicadas en DEV. Se preservó el respaldo. Por la condición de parada, no se reanudó el despliegue después de identificar el error del verificador.
+- **Propuestas pendientes:** Completar la verificación de los diccionarios con el recuento derivado de la semilla, ejecutar el diff y el estado de Prisma y, tras verificar, publicar el conjunto selectivo.
+- **Bloqueos:** Puesta en servicio detenida según la instrucción de parada ante una comprobación fallida.
+- **Estado:** Migraciones aplicadas, verificación final pendiente.
+- **Siguiente paso:** Retomar las comprobaciones pendientes antes de preparar el commit. Fase 2B.2 sin iniciar.
+- **Commit resultante:** N/A.
+
+---
+
+## Puesta en servicio DEV de 2B.1 · Cierre verificado
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.2 Sol.
+- **TX:** Fase 2B.1 · Cierre de verificación y publicación selectiva.
+- **Modo:** Verificación en READ ONLY. Documentación, commit y push autorizados para el conjunto 2B.1.
+- **Commit base:** `14f42f9376c14af27a1b2910ff97f7729a45b648`, rama `feat/v1-catalog-integration`.
+- **Objetivo:** Completar la verificación de las dos migraciones DEV y resolver la incidencia de recuento registrada en la entrada anterior.
+- **Acciones relevantes:** Comparación exacta del SQL versionado con PostgreSQL. Se corrigió de 138 a 137 la expectativa del verificador local después de comprobar los pares de tipología y definición, incluida su prioridad. Las semillas y los datos permanecen intactos.
+- **Pruebas y evidencias:** Coincidencia exacta de 18 tipologías, 7 técnicas, 11 familias cromáticas, 39 definiciones, 46 opciones y 137 asociaciones. Verificadas 16 tablas nuevas, 74 restricciones nuevas validadas, 52 índices nuevos válidos y 5 triggers PIM activos. `prisma migrate diff --exit-code` sin diferencias y `prisma migrate status` con las 5 migraciones al día.
+- **Resultados:** Se confirmó el cierre de la puesta en servicio DEV. La verificación anterior acreditó la conservación de los 907 SKU, UUID, códigos, estados y datos previos. Se conserva el respaldo previo fuera del repositorio.
+- **Propuestas pendientes:** N/A para 2B.1.
+- **Bloqueos:** N/A.
+- **Estado:** Fase 2B.1 cerrada en desarrollo.
+- **Siguiente paso:** Fase 2B.2 pendiente de autorización, sin iniciar.
+- **Commit resultante:** El commit que contiene esta entrada.
