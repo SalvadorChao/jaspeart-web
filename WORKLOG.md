@@ -315,3 +315,61 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado** ? Cierre autorizado; el resultado del commit y del push se comunica tras la verificaci?n remota.
 - **Siguiente paso** ? Detenerse tras publicar esta caracterizaci?n; el dise?o posterior requiere otro encargo.
 - **Commit resultante** ? El commit que contiene esta entrada.
+
+---
+
+## Consolidación de worktrees: preparación y bloqueo
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.
+- **TX:** Consolidación JaspeArt Web.
+- **Modo:** WRITE autorizado; sin commit ni push.
+- **Commit base:** `7f231341e82628f81d681bcabf951e3eb347c75d`, rama `feat/v1-cart-checkout`.
+- **Objetivo:** Consolidar el desarrollo en `jaspeart-web`, rama `feat/v1-catalog-integration`, sin pérdida de trabajo.
+- **Acciones relevantes:** Comprobación de Git, referencias y procesos; copia de cambios locales y recursos no reproducibles, verificada con SHA-256, fuera de los worktrees. No se retiraron worktrees ni se cambiaron ramas.
+- **Decisiones aprobadas:** Consolidación autorizada por el usuario, condicionada a preservar el trabajo y verificar que no hay sesiones usando los worktrees auxiliares.
+- **Propuestas pendientes:** Comprobar el cierre de sesiones y combinar con cuidado los cambios documentales locales con la rama de integración.
+- **Pruebas y evidencias:** Copia en `C:\Users\slope.OMENZELDA\Documents\ProyectosCascada\automatic1111\jaspeart-backup-20261211-120107`; manifiesto SHA-256 de 26 archivos, incluidos ambos documentos PIM, configuración local y prototipos. GitHub confirmó las ramas y commits durante la inspección previa.
+- **Resultados:** Copia verificada; ramas, stash y referencias conservados. La consolidación no se ha ejecutado.
+- **Bloqueos:** `openfiles` informa de que la lista local de objetos abiertos no está habilitada y la consulta de recursos remotos devuelve acceso denegado. No se puede garantizar que ninguna sesión use los worktrees auxiliares. Un documento Word de la carpeta principal está abierto.
+- **Estado:** Detenido antes de retirar worktrees o cambiar de rama.
+- **Siguiente paso:** Confirmar que no hay sesiones usando los worktrees auxiliares y completar la consolidación, preservando también esta entrada.
+- **Commit resultante:** N/A.
+---
+
+## Consolidación de worktrees: ejecución
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.
+- **TX:** Consolidación JaspeArt Web.
+- **Modo:** WRITE autorizado; sin commit ni push.
+- **Commit base:** `7f231341e82628f81d681bcabf951e3eb347c75d`; destino `d7517af988470441601eda6747af6a6ccfca8658`.
+- **Objetivo:** Trabajar en `jaspeart-web` desde `feat/v1-catalog-integration`, preservando el trabajo local.
+- **Acciones relevantes:** El usuario confirmó el cierre de las sesiones de los worktrees auxiliares. Copiados y verificados los recursos ignorados auxiliares y el nuevo `pim-modelv0.8.md`. Retirados ambos worktrees mediante Git; trasladadas las dependencias y el cliente generado de integración; cambiada la rama principal con combinación de cambios locales.
+- **Decisiones aprobadas:** Conservar aparte los cambios ambiguos y mantener las versiones más recientes de integración, según el alcance autorizado.
+- **Propuestas pendientes:** Revisar los cambios locales guardados para `docs/architecture/dw-catalog-sync.md` y `docs/oq/oq-ecommerce-data-model.md` antes de incorporarlos.
+- **Pruebas y evidencias:** Copia y manifiestos en `C:\Users\slope.OMENZELDA\Documents\ProyectosCascada\automatic1111\jaspeart-backup-20261211-120107`; los tres documentos PIM locales coinciden por SHA-256 con la copia; 22 referencias coinciden con el inventario previo; `git fsck --full --no-reflogs`, `git diff --check`, lint y TypeScript sin errores. `git fsck` informó de objetos no referenciados, sin errores de integridad.
+- **Resultados:** Un worktree en `feat/v1-catalog-integration`; ramas y stash conservados. Versiones anteriores de las dependencias principales conservadas en la copia. Sin cambios preparados para commit.
+- **Bloqueos:** N/A.
+- **Estado:** Consolidación completada; revisión documental pendiente.
+- **Siguiente paso:** Revisar los documentos ambiguos y los cambios locales antes de cualquier commit.
+- **Commit resultante:** N/A.
+---
+
+## Cierre documental de la consolidación
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Codex, GPT-6.
+- **TX:** Cierre de consolidación JaspeArt Web.
+- **Modo:** WRITE autorizado; commit y push autorizados a `feat/v1-catalog-integration`.
+- **Commit base:** `d7517af988470441601eda6747af6a6ccfca8658`.
+- **Objetivo:** Versionar la documentación PIM y el registro de consolidación sin incluir recursos locales ni cambios ambiguos.
+- **Acciones relevantes:** Revisión de cambios; PIM v0.8 marcado como diseño conceptual vigente, v0.7 y el encargo ASTRA identificados como contexto histórico. Selección explícita de los tres documentos PIM y WORKLOG.
+- **Decisiones aprobadas:** El usuario establece PIM v0.8 como documento de diseño vigente; sin cambios funcionales ni de bases de datos.
+- **Propuestas pendientes:** Revisar el contrato DW y su alineación documental, así como los cambios locales no seleccionados y las versiones ambiguas conservadas en la copia de seguridad.
+- **Pruebas y evidencias:** Inspección del diff y archivos seleccionados; búsqueda de patrones de credenciales sin mostrar valores; comprobaciones de Git antes de publicación.
+- **Resultados:** Documentación conceptual y registro preparados para versionado selectivo; archivos locales y recursos no relacionados excluidos.
+- **Bloqueos:** N/A.
+- **Estado:** Cierre documental autorizado.
+- **Siguiente paso:** Revisar la alineación del contrato DW y continuar el cierre lógico del PIM por separado.
+- **Commit resultante:** El commit que contiene esta entrada.
