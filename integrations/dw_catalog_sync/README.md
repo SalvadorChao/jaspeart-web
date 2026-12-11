@@ -39,6 +39,17 @@ python -m dw_catalog_sync.pim_evidence_cli --mode PREVIEW --dry-run
 
 También disponible como `dw-pim-evidence`. Ingiere en `pim_evidence` las evidencias de las proyecciones `dw.v_pim_articulo_origen_*_v1`: dry-run predeterminado, `--apply` explícito, incremental, idempotente y transaccional. PREVIEW solo en desarrollo o pruebas. Detalle en [Ingestión de evidencias ERP](../../docs/architecture/dw-catalog-sync.md#ingestión-de-evidencias-erp-2b2b1).
 
+## Enriquecimiento interno OFFICIAL
+
+```powershell
+dw-pim-enrich --expect-count 776 --expect-sha256 $reviewedSha256
+dw-pim-enrich --apply --expect-count 776 --expect-sha256 $reviewedSha256
+dw-pim-review $proposalId
+dw-pim-review $proposalId --decision ACCEPTED --actor $reviewer --expect-revision $revision --expect-impact $impactSha256
+```
+
+En un entorno con `PYTHONPATH`, también se puede ejecutar `python -m dw_catalog_sync.pim_enrich`. El dry-run no escribe; el apply usa el mismo corte y alcance revisados. La revisión de impacto puede agrupar varias propuestas y no persiste el ensayo. `REJECTED` registra un rechazo humano. Consulte [reglas y resultados](../../docs/architecture/dw-catalog-sync.md#enriquecimiento-interno-erp-y-revisión).
+
 ## Pruebas
 
 ```powershell

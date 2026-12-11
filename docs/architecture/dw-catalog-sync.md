@@ -63,6 +63,35 @@ Validación de solo lectura sobre el DW real (2026-12-11, sin escrituras): OFFIC
 
 Carga OFFICIAL en `jaspeart_ecommerce` (`--apply --mode OFFICIAL --expect-count 776 --expect-sha256 4d9afc6c…08fa`), precedida de un dry-run idéntico. Resultado: 776 SKU conocidos y 0 desconocidos; 1552 evidencias nuevas (776 `erp_observation` y 776 `sku_state`, 85 SKU con cero inicial), incluido el SKU `BLOCKED`. Una segunda ejecución produjo 0 inserciones y 1552 existentes. Los 907 `Product` y el resto de tablas permanecen idénticos (huella de contenido antes y después) y los 131 SKU `PROVISIONAL` no tienen evidencias. PREVIEW no se ha aplicado.
 
+### Enriquecimiento interno ERP y revisión
+
+`dw-pim-enrich` combina la ingestión existente y las reglas versionadas `erp-domain-v1` en una transacción. Solo admite OFFICIAL, exige el recuento y la huella del corte revisado, y comprueba la igualdad exacta del conjunto con los `APPROVED` locales. No filtra `BLOCKED`. El dry-run es de solo lectura y no crea lotes; `--apply` usa el mismo bloqueo consultivo del escritor DW. No modifica campos maestros ni publica productos.
+
+Las reglas contrastan familia ERP y denominación para determinar la tipología. Las técnicas de pintura se desprenden de la tipología; papel y auxiliares requieren términos de uso explícitos o reconocibles en su contexto. Se normalizan ml y litros, y se contrasta el formato integrado donde es comparable. Para papel artístico se interpretan `90G` como 90 g/m², `60H` como 60 hojas, `A5` como formato nominal y `VERT`/`HORZ` como orientación. No se convierte `25%` en contenido de algodón ni `ENC` en encuadernación segura. Se reconocen medios godets explícitos y acabados de auxiliares, no se presupone envase a partir de volumen, ni propiedades técnicas de pintura por el nombre. Para color se comparan códigos declarados y se busca una familia inequívoca en el literal; los códigos no identifican un color por sí solos. Se proponen gamas y ejes por serie y contexto ERP, sin fusionar SKU por referencia ni equiparar códigos cromáticos entre gamas.
+
+H01 solo autoacepta altas locales acreditadas que no sustituyan conocimiento ni alteren exposición o hechos compartidos. Cada decisión enlaza la observación ERP con literal, procedencia y huella. Las propuestas de pertenencia se revisan; no crean gama ni ejes por sí mismas. `dw-pim-review` recalcula el antes/después efectivo bajo el bloqueo; una decisión humana exige el número de revisión y la huella devueltos en la vista previa. Una contradicción o diagnóstico no se acepta como hecho. Para pasar de clasificación directa a color compartido se requiere una clasificación equivalente acreditada a nivel de gama.
+
+`pim_resolve(uuid[])` devuelve `ResolvedProduct` interno por lotes. La prioridad es SKU, presentación y color al mismo nivel, gama inmediata y padre. Los ejes iguales conservan ambas fuentes; el desacuerdo impide bajar a la gama. Una excepción desconocida o no aplicable corta la herencia. Las técnicas sustituyen conjuntos, incluido el vacío explícito. No se conecta a rutas públicas.
+
+#### Wave 1 · resultado real del 2026-12-11
+
+| Entidad o atributo | Aceptado o propuesto | Potencial Wave 1 del discovery y diferencia |
+|---|---:|---|
+| Tipología | 775 aceptadas | 775 candidatas; 1 abierta (`LÍQUIDO ENMASCARADOR`) |
+| Modalidad | 775 individuales | Ningún set en la Wave |
+| Técnica | 759 SKU con conjunto aceptado | 776 candidatos globales, que incluían Analytics; 17 sin técnica ERP acreditada |
+| Gama, presentación y color de gama | 752 propuestas de pertenencia, 5 claves de gama; 731 con presentación y 729 con color; 0 compartidas aceptadas | Los 38 grupos Analytics no equivalen a gamas PIM; los ejes pendientes no son entidades efectivas |
+| Familia cromática | 512 clasificaciones directas aceptadas | 564 indicios en nombres; 43 casos con términos de varias familias, 2 discrepancias de código ERP |
+| `volume` | 682 | 683; 1 sin regla concluyente en el contexto |
+| `container_type` | 72 medios godets | 72 explícitos; el envase asociado a volumen era candidato |
+| `paper_size`, `paper_weight` | 21, 21 | 21, 21 |
+| `sheet_count`, `orientation` | 20, 3 | 20, 3 |
+| `function`, `finish` | 21, 7 | 24, 8; los restantes no se afirmaron con las reglas de este lote |
+
+Tipologías aceptadas: acrílico 268, óleo 314, acuarela 149, papel 21, médium 12, barniz/protector 6, disolvente 4 y limpiador 1. Miembros de técnica: acrílico 275, óleo 316, acuarela 154, dibujo 11, técnica mixta 3 y gouache 2 (un SKU puede tener varias).
+
+Lote `3f109c1e-9199-4f18-8961-4c95a647c887`: 3.668 decisiones automáticas y 803 pendientes (752 de pertenencia y 51 diagnósticos, incluidos 5 de papel). Las 1.552 evidencias originales permanecieron intactas. La repetición no insertó ni duplicó hechos, evidencias ni propuestas. El SKU `8712079417796` (`BLOCKED`) recibió cinco altas locales y una propuesta de pertenencia. Los 131 provisionales no recibieron evidencias ni propuestas, y sus filas permanecieron intactas; los 907 productos conservaron todos los campos salvo los cuatro campos PIM de tipología, modalidad y sus referencias de evidencia que el lote podía completar.
+
 [CLI y pruebas](../../integrations/dw_catalog_sync/README.md) · [Procedimiento histórico de primera carga](wave1-dev-load.md)
 
 ## Evidencias históricas de V0

@@ -125,6 +125,8 @@ model Product {
   @@index([rangeColorId])
   @@index([productTypeId])
   @@index([brandId])
+  pimProposals PimProposal[]
+
   @@map("product")
 }
 
@@ -315,6 +317,8 @@ model AttributeDefinition {
   values        AttributeValue[]
 
   @@unique([id, kind])
+  pimProposals PimProposal[]
+
   @@map("attribute_definition")
 }
 
@@ -478,5 +482,86 @@ model PimEvidence {
   productsBySaleForm       Product[]                      @relation("saleForm")
   productsByCommerceName   Product[]                      @relation("commerceName")
 
+  proposalLinks PimProposalEvidence[]
+
   @@map("pim_evidence")
+}
+
+enum PimOperation {
+  TYPE
+  SALE_FORM
+  ATTRIBUTE
+  COLOR
+  TECHNIQUES
+  MEMBERSHIP
+  REVIEW
+
+  @@map("pim_operation")
+}
+
+enum PimProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+
+  @@map("pim_proposal_status")
+}
+
+enum PimDecisionMode {
+  AUTO
+  HUMAN
+
+  @@map("pim_decision_mode")
+}
+
+model PimCatalogRevision {
+  id       Int    @id @db.SmallInt
+  revision BigInt @default(0)
+
+  @@map("pim_catalog_revision")
+}
+
+model PimBatch {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  sourceRef String        @map("source_ref")
+  proposals PimProposal[]
+
+  @@map("pim_batch")
+}
+
+model PimProposal {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batchId          String            @map("batch_id") @db.Uuid
+  productId        String            @map("product_id") @db.Uuid
+  definitionId     String?           @map("definition_id") @db.Uuid
+  operation        PimOperation
+  payloadVersion   Int               @map("payload_version")
+  before           Json?
+  candidate        Json
+  impact           Json
+  expectedRevision BigInt            @map("expected_revision")
+  dedupeKey        String            @unique @map("dedupe_key")
+  status           PimProposalStatus @default(PENDING)
+  decidedAt        DateTime?         @map("decided_at") @db.Timestamptz(3)
+  decidedBy        String?           @map("decided_by")
+  decisionMode     PimDecisionMode?  @map("decision_mode")
+  batch            PimBatch          @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product          Product           @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  definition       AttributeDefinition? @relation(fields: [definitionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidence         PimProposalEvidence[]
+
+  @@index([batchId, status])
+  @@index([productId])
+  @@map("pim_proposal")
+}
+
+model PimProposalEvidence {
+  proposalId String      @map("proposal_id") @db.Uuid
+  evidenceId String      @map("evidence_id") @db.Uuid
+  proposal   PimProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  evidence   PimEvidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([proposalId, evidenceId])
+  @@map("pim_proposal_evidence")
 }

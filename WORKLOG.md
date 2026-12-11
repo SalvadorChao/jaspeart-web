@@ -568,3 +568,19 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado:** Cerrado. Roles y credenciales fuera del control de versiones.
 - **Siguiente paso:** Incremento de extracción/resolución sobre las evidencias cargadas.
 - **Commit resultante:** ver historial Git de la rama `feat/v1-catalog-integration`.
+
+---
+
+## 2B.2B.2 / 2B.2B.3 / 2B.2C · Enriquecimiento interno ERP E2E
+
+- **Fecha:** 2026-12-11, Europe/Madrid.
+- **Agente y modelo:** Copilot SDK para VS Code, GPT-6.2-Sol.
+- **Modo y base:** WRITE autorizado en DEV; Web `b94dfbd`, Analytics `4f32590`.
+- **Objetivo y acciones:** integrar extracción determinista ERP, resolución por lote, propuestas y decisiones H01 con el escritor existente. Migración `20261211153000_pim_internal_resolution`, `dw-pim-enrich` y `dw-pim-review`.
+- **Decisión aprobada:** admitir normalización contextual fiable (por ejemplo, `90G` y `60H` en papel), conservar el literal, revisar inferencias ambiguas y excluir Analytics derivado, fuentes externas, IA, contenido y publicación.
+- **Pruebas y evidencias:** 115 pruebas en PostgreSQL aislado; Prisma válido. Respaldo custom de 327.102 bytes, SHA-256 `9c3efd9a2ea3bb35e6d5cf0e52ce7ecdefc5a5c4a871ffb14f607950ef61d94f`, restaurado y migrado en entorno aislado con ensayo y repetición exitosos antes de migrar DEV. Dry-run real idéntico al ensayo.
+- **Resultado:** lote `3f109c1e-9199-4f18-8961-4c95a647c887`, 776 aprobados incluido el BLOCKED, 1.552 evidencias reutilizadas, 3.668 decisiones automáticas y 803 pendientes. Repetición sin inserciones. Los 131 provisionales sin cambios ni propuestas; campos no PIM de los 907 productos conservados por huella.
+- **Pendientes:** revisión de gamas/ejes, contradicciones cromáticas y diagnósticos de papel y tipología. No se aceptaron hechos compartidos. [Resultados y diferencias frente al discovery](docs/architecture/dw-catalog-sync.md#enriquecimiento-interno-erp-y-revisión).
+- **Bloqueos:** N/A.
+- **Estado y siguiente paso:** lote interno desplegado; revisar propuestas por impacto antes de promover pertenencias compartidas.
+- **Commit resultante:** ver historial Git de `feat/v1-catalog-integration`.

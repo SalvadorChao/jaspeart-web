@@ -20,6 +20,8 @@ dev = [
 [project.scripts]
 dw-catalog-sync = "dw_catalog_sync.main:main"
 dw-pim-evidence = "dw_catalog_sync.pim_evidence_cli:main"
+dw-pim-enrich = "dw_catalog_sync.pim_enrich:main"
+dw-pim-review = "dw_catalog_sync.pim_enrich:review_main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
