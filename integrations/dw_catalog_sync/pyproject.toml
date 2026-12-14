@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "psycopg[binary]>=3.2.1",
+  "Pillow>=11.3",
 ]
 
 [project.optional-dependencies]
@@ -22,6 +23,7 @@ dw-catalog-sync = "dw_catalog_sync.main:main"
 dw-pim-evidence = "dw_catalog_sync.pim_evidence_cli:main"
 dw-pim-enrich = "dw_catalog_sync.pim_enrich:main"
 dw-pim-review = "dw_catalog_sync.pim_enrich:review_main"
+dw-pim-acquire = "dw_catalog_sync.pim_acquire:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

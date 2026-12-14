@@ -624,3 +624,23 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Estado** Cierre documental.
 - **Siguiente paso** Discovery externo tras autorización.
 - **Commit resultante** El commit que contiene esta entrada.
+
+---
+
+## Wave 1 · Adquisición multifuente en DEV
+
+- **Fecha** 2026-12-14, Europe/Madrid.
+- **Agente y modelo** Codex, GPT-6.
+- **TX** JASPEART · Capa 1 de adquisición Wave 1.
+- **Modo** WRITE autorizado para implementación, migración y carga de adquisición en DEV, documentación y versionado selectivo.
+- **Commit base** Web `9d9b91d`, contrato Analytics `a6472af`.
+- **Objetivo** Implementar y ejecutar adquisición ERP y externa reproducible para los 776 SKU OFFICIAL.
+- **Acciones relevantes** Añadidos el esquema aditivo, la importación determinista CSV/JSON, el almacén por huella, la CLI y el informe HTML. Restaurada una copia de DEV en PostgreSQL aislado. Aplicada `20261214120000_pim_acquisition` a DEV tras las pruebas. Ejecutados dry-run, apply, repetición y replay ERP.
+- **Decisiones aprobadas** Usar fuentes públicas que permitan recopilación. Registrar como candidatas las referencias de imágenes con permisos pendientes y distinguir conservación, transformación y publicación. Negocio indicó que no hay feeds ni permisos escritos verificados.
+- **Propuestas pendientes** Confirmar el posible acuerdo de Royal Talens y obtener las fuentes completas autorizadas para ampliar cobertura comercial e imágenes.
+- **Pruebas y evidencias** Prisma válido y diff vacío sobre la restauración migrada. 117 pruebas en PostgreSQL aislado. Respaldo local custom de 1.084.332 bytes con SHA-256 `255de35e1370c23612e7c599fcc8001b60c121df086bb4d2278c9bc03d9c332d`. Coincidencia de 25 tablas previas por huella y recuento. Informe local `.pim-acquisition/cobertura.html`. [Detalle de ejecución](docs/architecture/dw-catalog-sync.md#adquisición-multifuente-de-wave-1-en-dev)
+- **Resultados** Lote `cf6be5e7-a8a2-4232-ae59-071be75ec73a`, 776 SKU, 4.471 afirmaciones y diagnósticos ERP, seis fuentes, quince capturas o referencias de consulta, cuatro registros externos históricos de Winton, diez imágenes candidatas y cero originales de imágenes. Repetición idempotente. Coste externo 0 €.
+- **Bloqueos** Las condiciones de las fuentes prioritarias impiden la extracción comercial completa sin permiso verificado. Datakick no aportó indicios en los 776 SKU. El catálogo externo persistido tiene cobertura parcial.
+- **Estado** Adquisición ERP y carga externa permitida ejecutadas en DEV. Cobertura por referencia comercial pendiente.
+- **Siguiente paso** Incorporar catálogos y originales cuando exista un canal autorizado para el ámbito correspondiente.
+- **Commit resultante** El commit que contiene esta entrada.

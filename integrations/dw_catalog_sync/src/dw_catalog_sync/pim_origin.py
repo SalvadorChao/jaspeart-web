@@ -177,6 +177,11 @@ def extract_pim_origin(dw_database_url: str, *, mode: str = "OFFICIAL") -> Origi
         with conn.cursor() as cur:
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             raw_rows = _read_view(cur, view)
+    return build_origin_extraction(raw_rows, mode=mode)
+
+
+def build_origin_extraction(raw_rows: list[dict], *, mode: str) -> OriginExtraction:
+    view = PIM_VIEWS[mode]
     rows = validate_rows(raw_rows)
     snapshot = [
         {**{name: getattr(row, name) for name, _ in COLUMNS[:-1]}, "source_rows": list(row.source_rows)}

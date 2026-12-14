@@ -9,6 +9,7 @@ generated/
 # Python
 __pycache__/
 *.egg-info/
+/.pim-acquisition/
 
 # Environment variables
 .env

@@ -94,6 +94,24 @@ Lote `3f109c1e-9199-4f18-8961-4c95a647c887`: 3.668 decisiones automáticas y 803
 
 [CLI y pruebas](../../integrations/dw_catalog_sync/README.md) · [Procedimiento histórico de primera carga](wave1-dev-load.md)
 
+### Adquisición multifuente de Wave 1 en DEV
+
+La migración `20261214120000_pim_acquisition` incorpora `ExternalSource`, `ExternalSnapshot`, `ExternalRecord`, `MediaAsset` y los enlaces y manifiestos de `PimEvidence` y `PimBatch`. `dw-pim-acquire` fija el corte DW y la versión exacta de las reglas dentro del lote de adquisición. El replay reconstruye los candidatos a partir de las evidencias ERP existentes. Los registros externos proceden únicamente de sus propias capturas. Los ficheros permitidos se almacenan por huella SHA-256 fuera de PostgreSQL. [Arquitectura multifuente](../product/pim/pim-multifuente.md) · [Ejecución y formato de entrada](../../integrations/dw_catalog_sync/README.md#adquisición-multifuente-official-en-dev)
+
+El lote DEV `cf6be5e7-a8a2-4232-ae59-071be75ec73a` cubre los 776 SKU OFFICIAL, incluido el `BLOCKED`, y reconstruye 4.471 afirmaciones y diagnósticos de `erp-domain-v1`. La huella del corte es `4d9afc6c7fdc00f56938483fda9c43255b04653caedf3f37642e92da80ab08fa`. La huella de las afirmaciones es `76f7104bef35c5e659c50a9538c98825d045662edc682bea2f9f51111b43999f`. La repetición reutilizó el lote, las capturas y sus evidencias.
+
+| Ámbito de investigación | SKU OFFICIAL | Resultado de adquisición |
+| --- | ---: | --- |
+| Royal Talens · Amsterdam Standard Series y auxiliares | 278 | Cartas, fichas y galerías localizadas. El portal B2B y Mediabank requieren acceso de cliente. |
+| Royal Talens · Van Gogh óleo y acuarela | 348 | Catálogos y cartas localizados. Recopilación de las gamas completas pendiente de acceso autorizado. |
+| Royal Talens · Talens y TITAN Arts auxiliares | 14 | Fuentes oficiales localizadas. Cobertura por referencia pendiente. |
+| Winsor & Newton · Winton | 115 | Una gama referenciada y tres colores históricos del estudio de Izzo et al. Incluyen observaciones de pigmentos, aglutinantes y carga mineral para las muestras ensayadas. La tabla oficial y la galería del set quedan como referencias externas. |
+| Fabriano · 1264 | 21 | Catálogo oficial y ficha Bristol localizados. Se registraron también candidatos de imagen de un distribuidor australiano con su procedencia y ámbito. |
+
+En DEV quedaron seis fuentes, quince capturas o referencias de consulta, cuatro registros externos con cuatro evidencias y diez referencias a imágenes candidatas, incluidas vistas posteriores, muestras cromáticas e imágenes de presentación. Las candidatas documentan por separado la conservación, la transformación y la publicación. Se conservaron los ficheros permitidos del estudio abierto y de Datakick. La comprobación de 6.499 filas de Datakick obtuvo cero indicios numéricos para Wave 1. Los 776 SKU conservan estado de cobertura comercial limitada y cero correspondencias confirmadas. La carga contiene cero originales de imágenes y no hubo costes externos. [Royal Talens y portal B2B](https://www.royaltalens.com/pages/b2b-customer-portal) · [Condiciones Royal Talens](https://www.royaltalens.com/policies/terms-of-service) · [Winsor & Newton EU](https://eu.winsornewton.com/en-row/pages/terms-conditions) · [Fabriano](https://fabriano.com/wp-content/uploads/2026/07/Legal-Note-EN.pdf) · [Estudio de Winton, CC BY 4.0](https://conservation-science.unibo.it/article/view/4753/0) · [Datakick, datos CC0](https://gtinsearch.org/download)
+
+El respaldo de DEV se restauró en PostgreSQL aislado. Prisma aplicó la migración en la copia y el diff de esquema quedó vacío. Las 117 pruebas pasaron en ese entorno aislado. Tras la migración, la carga y la repetición, coincidieron por huella y recuento 25 tablas previas, incluidos los 907 productos, las 1.552 evidencias ERP/DW, las 3.668 decisiones automáticas y las 803 propuestas pendientes. Los 131 SKU provisionales siguen sin evidencias Wave 1. El informe HTML con el detalle por SKU y las huellas de preservación se conserva localmente en `.pim-acquisition/cobertura.html`.
+
 ## Evidencias históricas de V0
 
 Las siguientes evidencias documentan el perfil anterior de Analytics y el origen de la integración de prueba.

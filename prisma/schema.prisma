@@ -466,6 +466,10 @@ model PimEvidence {
   method                   PimEvidenceMethod
   literal                  Json                           @db.JsonB
   fingerprint              String                         @unique
+  externalRecordId         String?                        @map("external_record_id") @db.Uuid
+  externalRecord           ExternalRecord?                @relation(fields: [externalRecordId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  mediaSources             MediaAsset[]                   @relation("MediaSource")
+  mediaRights              MediaAsset[]                   @relation("MediaRights")
   ranges                   ProductRange[]
   presentations            RangePresentation[]
   colors                   RangeColor[]
@@ -485,6 +489,7 @@ model PimEvidence {
   proposalLinks PimProposalEvidence[]
 
   @@map("pim_evidence")
+  @@index([externalRecordId])
 }
 
 enum PimOperation {
@@ -525,9 +530,75 @@ model PimBatch {
   id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   sourceRef String        @map("source_ref")
+  inputHash String?       @unique @map("input_hash")
+  manifest  Json?         @db.JsonB
   proposals PimProposal[]
 
   @@map("pim_batch")
+}
+
+model ExternalSource {
+  id        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code      String             @unique
+  editor    String
+  kind      PimEvidenceSource
+  homeUrl   String             @map("home_url")
+  snapshots ExternalSnapshot[]
+
+  @@map("external_source")
+}
+
+model ExternalSnapshot {
+  id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceId   String           @map("source_id") @db.Uuid
+  source     ExternalSource   @relation(fields: [sourceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  url        String
+  capturedAt DateTime         @map("captured_at") @db.Timestamptz(3)
+  fingerprint String          @unique
+  storageKey String?          @map("storage_key")
+  contentHash String?         @map("content_hash")
+  manifest   Json             @db.JsonB
+  records    ExternalRecord[]
+
+  @@index([sourceId])
+  @@map("external_snapshot")
+}
+
+model ExternalRecord {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  snapshotId  String           @map("snapshot_id") @db.Uuid
+  snapshot    ExternalSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind        String
+  localKey    String           @map("local_key")
+  locator     String
+  extractor   String
+  payload     Json             @db.JsonB
+  evidence    PimEvidence[]
+
+  @@unique([snapshotId, extractor, kind, localKey])
+  @@map("external_record")
+}
+
+model MediaAsset {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storageKey       String       @unique @map("storage_key")
+  contentHash      String       @unique @map("content_hash")
+  mimeType         String       @map("mime_type")
+  width            Int?
+  height           Int?
+  sourceEvidenceId String       @map("source_evidence_id") @db.Uuid
+  rightsEvidenceId String       @map("rights_evidence_id") @db.Uuid
+  rightsState      String       @map("rights_state")
+  rightsValidUntil DateTime?    @map("rights_valid_until") @db.Timestamptz(3)
+  sourceEvidence   PimEvidence  @relation("MediaSource", fields: [sourceEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rightsEvidence   PimEvidence  @relation("MediaRights", fields: [rightsEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  derivedFromId    String?      @map("derived_from_id") @db.Uuid
+  derivationMethod String?      @map("derivation_method")
+  derivedFrom      MediaAsset?  @relation("MediaDerivation", fields: [derivedFromId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  derivatives      MediaAsset[] @relation("MediaDerivation")
+
+  @@index([derivedFromId])
+  @@map("media_asset")
 }
 
 model PimProposal {
