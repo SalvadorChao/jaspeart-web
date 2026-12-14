@@ -584,3 +584,43 @@ Registro cronológico de actividad de los agentes que trabajan en el repositorio
 - **Bloqueos:** N/A.
 - **Estado y siguiente paso:** lote interno desplegado; revisar propuestas por impacto antes de promover pertenencias compartidas.
 - **Commit resultante:** ver historial Git de `feat/v1-catalog-integration`.
+
+---
+
+## Arquitectura PIM multifuente
+
+- **Fecha** 2026-12-14, Europe/Madrid.
+- **Agente y modelo** Codex, GPT-6.
+- **TX** JASPEART · Arquitectura de conocimiento multifuente.
+- **Modo** WRITE autorizado para modelado y documentación de arquitectura.
+- **Commit base** Web `d43e12d`, Analytics `a6472af`.
+- **Objetivo** Diseñar la adquisición independiente, la reconciliación y la incorporación de conocimiento aceptado al PIM v0.8.
+- **Acciones relevantes** Contrastados los contratos DW, el diseño v0.8, Prisma, las migraciones, el pipeline ERP y el lote Wave 1 documentado. Redactado [PIM multifuente](docs/product/pim/pim-multifuente.md).
+- **Decisiones aprobadas** Preservación del PIM v0.8, sus mecanismos de herencia y el historial de Wave 1. Alcance actual de diseño documental.
+- **Propuestas pendientes** Validar fuentes, identificadores, cobertura y autoridad por atributo en discovery. Revisar el delta aditivo y la recuperación verificable del manifiesto histórico.
+- **Pruebas y evidencias** Revisados los commits base, enlaces locales y estructura del documento. Los recuentos se citan del despliegue documentado. Estado actual de DEV `NOT_VERIFIED` en esta sesión.
+- **Resultados** Documento de arquitectura con tres recorridos E2E y plan en dos incrementos. El escenario externo Amsterdam `832` queda como hipótesis por verificar.
+- **Bloqueos** N/A.
+- **Estado** Diseño propuesto y documentado.
+- **Siguiente paso** Validar las preguntas del discovery externo cuando se autorice su ejecución.
+- **Commit resultante** N/A.
+
+---
+
+## Cierre documental de PIM multifuente
+
+- **Fecha** 2026-12-14, Europe/Madrid.
+- **Agente y modelo** Codex, GPT-6.
+- **TX** JASPEART · Cierre de arquitectura de conocimiento multifuente.
+- **Modo** WRITE autorizado para el documento, WORKLOG y versionado selectivo.
+- **Commit base** Web `d43e12d`, Analytics `a6472af`.
+- **Objetivo** Incorporar las decisiones de adquisición por gama y gestión de imágenes en [PIM multifuente](docs/product/pim/pim-multifuente.md).
+- **Acciones relevantes** Integrados los criterios de adquisición, la procedencia y los derechos de medios, la derivación y la aprobación de galerías en el modelo y el plan de implementación.
+- **Decisiones aprobadas** Adquisición guiada por ERP y cobertura de gamas completas reutilizable en futuras Waves. Captura de atributos, contenido original e imágenes. Conservación de originales, derechos y derivaciones. Galerías multimagen aprobadas mediante `MediaAsset` y `MediaLink` para consumo exclusivo de ecommerce.
+- **Propuestas pendientes** Validar cobertura y condiciones de uso y transformación de recursos durante el discovery externo.
+- **Pruebas y evidencias** Validación de enlaces, estructura del documento y alcance del diff.
+- **Resultados** Arquitectura actualizada y documentación preparada para versionado selectivo.
+- **Bloqueos** N/A.
+- **Estado** Cierre documental.
+- **Siguiente paso** Discovery externo tras autorización.
+- **Commit resultante** El commit que contiene esta entrada.
